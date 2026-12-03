@@ -1,6 +1,12 @@
 package br.com.joao.pagamentos;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -59,5 +65,34 @@ class PaymentAccessFilterTests {
     void rejectsOversizedCredential() throws Exception {
         var filter = new PaymentAccessFilter(READ, ADMIN);
         assertEquals(401, request(filter, "GET", "/api/pagamentos", "x".repeat(8193)));
+    }
+
+    @Test
+    void auditsAuthenticatedNonReadDecisionsWithoutRequestData() throws Exception {
+        var logger = (Logger) LoggerFactory.getLogger("payment.authorization.audit");
+        var previousLevel = logger.getLevel();
+        var captured = new ListAppender<ILoggingEvent>();
+        captured.start();
+        logger.addAppender(captured);
+        logger.setLevel(Level.INFO);
+        try {
+            var filter = new PaymentAccessFilter(READ, ADMIN);
+            String path = "/api/pagamentos/synthetic-record/status";
+            assertEquals(200, request(filter, "PUT", path, ADMIN));
+            assertEquals(403, request(filter, "PUT", path, READ));
+            assertEquals(401, request(filter, "PUT", path, "invalid"));
+            assertEquals(200, request(filter, "GET", path, ADMIN));
+            assertEquals(200, request(filter, "HEAD", path, READ));
+            assertEquals(200, request(filter, "GET", "/api/pagamentos/status", null));
+
+            assertEquals(List.of(
+                "event=payment_access_decision outcome=granted credential=admin operation=non_read",
+                "event=payment_access_decision outcome=denied credential=reader operation=non_read"
+            ), captured.list.stream().map(ILoggingEvent::getFormattedMessage).toList());
+        } finally {
+            logger.detachAppender(captured);
+            logger.setLevel(previousLevel);
+            captured.stop();
+        }
     }
 }

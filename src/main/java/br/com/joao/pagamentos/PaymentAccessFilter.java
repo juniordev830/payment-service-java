@@ -7,6 +7,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -14,6 +16,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /** Authenticates every request except the exact public status endpoint. */
 @Component
 public final class PaymentAccessFilter extends OncePerRequestFilter {
+    private static final Logger AUTHORIZATION_AUDIT = LoggerFactory.getLogger("payment.authorization.audit");
     private final byte[] readToken;
     private final byte[] adminToken;
 
@@ -56,9 +59,14 @@ public final class PaymentAccessFilter extends OncePerRequestFilter {
             response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
             return;
         }
-        if (!admin && !request.getMethod().equals("GET") && !request.getMethod().equals("HEAD")) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN);
-            return;
+        if (!request.getMethod().equals("GET") && !request.getMethod().equals("HEAD")) {
+            // Fixed messages only: never incorporate values supplied by a request.
+            if (!admin) {
+                AUTHORIZATION_AUDIT.info("event=payment_access_decision outcome=denied credential=reader operation=non_read");
+                response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                return;
+            }
+            AUTHORIZATION_AUDIT.info("event=payment_access_decision outcome=granted credential=admin operation=non_read");
         }
         chain.doFilter(request, response);
     }

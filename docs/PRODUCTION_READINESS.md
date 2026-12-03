@@ -12,6 +12,18 @@
 - O endpoint de listagem é paginado. Contas distintas com token válido não têm isolamento de registros.
 - Não inserir PAN, CVV, senhas, dados bancários ou dados pessoais reais nos exemplos, logs ou banco H2.
 
+## Registro local de decisões de autorização
+
+O logger `payment.authorization.audit` registra, em nível INFO, decisões do filtro
+para pedidos autenticados cujo método não seja GET ou HEAD: acesso concedido à
+credencial administrativa ou negado à credencial de leitura. Esses eventos não
+contêm token, corpo, rota, identificador de pagamento ou IP. Pedidos sem credencial
+válida não produzem esse evento.
+
+O registro indica a decisão do filtro, não identifica uma pessoa nem confirma
+que a operação foi executada. Não é uma trilha de auditoria persistente ou por
+proprietário, e não atende por si só aos requisitos de implantação externa.
+
 ## Bloqueadores antes de acesso pela internet
 
 | Área | Risco / lacuna | Critério objetivo de aceite |
