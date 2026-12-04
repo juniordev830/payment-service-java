@@ -17,7 +17,13 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
     @Query("select p from Pagamento p where p.id = :id")
     Optional<Pagamento> buscarParaAtualizar(@Param("id") Long id);
 
-    long countByStatus(StatusPagamento status);
+    interface ContagemStatus {
+        StatusPagamento getStatus();
+        long getQuantidade();
+    }
+
+    @Query("select p.status as status, count(p) as quantidade from Pagamento p group by p.status")
+    List<ContagemStatus> contarAgrupadoPorStatus();
 
     /** One aggregate query, so count and sum refer to the same database snapshot. */
     @Query("select count(p), sum(p.valor) from Pagamento p where p.moeda = :moeda")

@@ -86,10 +86,16 @@ public class PagamentoController {
     public ResponseEntity<Map<String, Object>> resumo() {
         Map<String, Long> porStatus = new LinkedHashMap<>();
         for (StatusPagamento status : StatusPagamento.values()) {
-            porStatus.put(status.name(), repository.countByStatus(status));
+            porStatus.put(status.name(), 0L);
+        }
+        long total = 0;
+        for (PagamentoRepository.ContagemStatus contagem : repository.contarAgrupadoPorStatus()) {
+            long quantidade = contagem.getQuantidade();
+            porStatus.put(contagem.getStatus().name(), quantidade);
+            total += quantidade;
         }
         Map<String, Object> resposta = new LinkedHashMap<>();
-        resposta.put("total", repository.count());
+        resposta.put("total", total);
         resposta.put("porStatus", porStatus);
         return ResponseEntity.ok(resposta);
     }
