@@ -3,6 +3,7 @@ package br.com.joao.pagamentos;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
+import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -62,7 +63,9 @@ public class PagamentoController {
                 request.moeda().toUpperCase(Locale.ROOT)
         );
         Pagamento salvo = repository.save(pagamento);
-        return ResponseEntity.status(HttpStatus.CREATED).body(salvo);
+        // Resolving this against the POST URI preserves the client-facing context path.
+        URI location = URI.create("pagamentos/" + salvo.getId());
+        return ResponseEntity.created(location).body(salvo);
     }
 
     public record StatusRequest(@NotNull StatusPagamento status) {}

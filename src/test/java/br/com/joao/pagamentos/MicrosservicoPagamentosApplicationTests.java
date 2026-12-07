@@ -5,15 +5,21 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 import java.math.BigDecimal;
+import java.net.URI;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest(properties = {
@@ -67,7 +73,33 @@ class MicrosservicoPagamentosApplicationTests {
         mockMvc.perform(post("/api/pagamentos").header("Authorization", "Bearer ci-admin-token-0123456789abcdef0123456789")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"valor\":0,\"moeda\":\"BRL\"}"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(header().doesNotExist(HttpHeaders.LOCATION));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "/demo"})
+    void devePermitirConsultarPagamentoPeloLocationDaCriacao(String contexto) throws Exception {
+        URI uri = URI.create(contexto + "/api/pagamentos?origem=teste");
+        MvcResult criacao = mockMvc.perform(post(uri).contextPath(contexto)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer ci-admin-token-0123456789abcdef0123456789")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"valor\":49.90,\"moeda\":\"BRL\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDENTE"))
+                .andReturn();
+        String location = criacao.getResponse().getHeader(HttpHeaders.LOCATION);
+
+        assertNotNull(location);
+        URI destino = uri.resolve(location);
+        String id = destino.getPath().substring(destino.getPath().lastIndexOf('/') + 1);
+        assertEquals("pagamentos/" + id, location);
+        jsonPath("$.id").value(Long.parseLong(id)).match(criacao);
+        mockMvc.perform(get(destino).contextPath(contexto)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer ci-read-token-0123456789abcdef0123456789"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(Long.parseLong(id)))
+                .andExpect(jsonPath("$.valor").value(49.90));
     }
 
     @Test
