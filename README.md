@@ -84,7 +84,8 @@ Content-Type: application/json
 
 A API valida que o valor seja maior que zero, tenha no máximo duas casas decimais e que a moeda contenha três letras. O código normaliza a moeda para maiúsculas. O status inicial é definido pelo servidor; o cliente não pode escolher o estado do pagamento no corpo da requisição.
 
-Resposta esperada para uma criação válida: HTTP `201 Created`, com o pagamento persistido, seu ID, status e horário de criação. O cabeçalho `Location: pagamentos/{id}` é relativo: resolva-o usando a URL do POST para consultar o registro com um token autorizado.
+Resposta esperada para uma criação válida: HTTP `201 Created`, com o pagamento persistido, seu ID, status e horário de criação em UTC, com precisão de microssegundos. O mesmo instante
+é retornado na consulta e não muda quando se registra um desfecho. O cabeçalho `Location: pagamentos/{id}` é relativo: resolva-o usando a URL do POST para consultar o registro com um token autorizado.
 
 ## Modelo de dados
 
