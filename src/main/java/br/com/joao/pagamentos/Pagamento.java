@@ -11,6 +11,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 @Entity
 @Table(name = "pagamentos")
@@ -46,7 +47,8 @@ public class Pagamento {
     @PrePersist
     void prepararPersistencia() {
         if (criadoEm == null) {
-            criadoEm = Instant.now();
+            // Match H2 TIMESTAMP's microsecond precision before returning the new entity.
+            criadoEm = Instant.now().truncatedTo(ChronoUnit.MICROS);
         }
         if (status == null) {
             status = StatusPagamento.PENDENTE;
