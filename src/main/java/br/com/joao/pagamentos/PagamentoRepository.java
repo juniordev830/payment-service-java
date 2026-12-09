@@ -28,4 +28,8 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
     /** One aggregate query, so count and sum refer to the same database snapshot. */
     @Query("select count(p), sum(p.valor) from Pagamento p where p.moeda = :moeda")
     List<Object[]> summarizeRegisteredByCurrency(@Param("moeda") String moeda);
+
+    @Query("select count(p), sum(p.valor) from Pagamento p where p.moeda = :moeda and p.status = :status")
+    List<Object[]> summarizeRegisteredByCurrencyAndStatus(
+            @Param("moeda") String moeda, @Param("status") StatusPagamento status);
 }

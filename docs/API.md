@@ -9,7 +9,7 @@ O Spring Boot abre a API local no loopback por padrão. O controlador encaminha 
 | `POST /api/pagamentos` | Registra valor de pelo menos 0,01, até dez dígitos inteiros e duas casas decimais, com código de moeda de três letras. Retorna 201, o registro criado e `Location` relativo à URL do POST. |
 | `PUT /api/pagamentos/{id}/status` | Registra um desfecho APROVADO, RECUSADO ou CANCELADO. PENDENTE recebe 400; transição conflitante recebe 409. |
 | `GET /api/pagamentos/resumo` | Conta registros por status e no total. |
-| `GET /api/pagamentos/resumo/moeda` | Recebe moeda e soma os pagamentos registrados nessa moeda, incluindo pendentes. |
+| `GET /api/pagamentos/resumo/moeda` | Recebe moeda, opcionalmente `status` (enum em maiúsculas), e soma os registros correspondentes. Omitir o status inclui pendentes e todos os demais estados. |
 | `GET /api/pagamentos/status` | Retorna a sinalização simples de disponibilidade. |
 
 ```bash

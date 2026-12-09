@@ -53,4 +53,39 @@ class PagamentoCriacaoHttpTests {
         assertEquals(timestamp, json.readTree(updated.body()).get("criadoEm").asString());
         assertEquals("APROVADO", json.readTree(updated.body()).get("status").asString());
     }
+
+    @Test
+    void resumoPorMoedaSeparaStatusSemAlterarOResumoGeral() throws Exception {
+        URI root = URI.create("http://127.0.0.1:" + port + "/api/pagamentos");
+        var approved = send("POST", root, ADMIN, "{\"valor\":10.25,\"moeda\":\"ZZZ\"}");
+        assertEquals(201, approved.statusCode());
+        URI detail = root.resolve(approved.headers().firstValue("Location").orElseThrow());
+        assertEquals(200, send("PUT", URI.create(detail + "/status"), ADMIN,
+                "{\"status\":\"APROVADO\"}").statusCode());
+        assertEquals(201, send("POST", root, ADMIN, "{\"valor\":2.50,\"moeda\":\"ZZZ\"}").statusCode());
+        var other = send("POST", root, ADMIN, "{\"valor\":99,\"moeda\":\"YYY\"}");
+        assertEquals(201, other.statusCode());
+        URI otherDetail = root.resolve(other.headers().firstValue("Location").orElseThrow());
+        assertEquals(200, send("PUT", URI.create(otherDetail + "/status"), ADMIN,
+                "{\"status\":\"APROVADO\"}").statusCode());
+
+        String summary = root + "/resumo/moeda?moeda=zzz";
+        var unfiltered = send("GET", URI.create(summary), READ, null);
+        assertEquals(200, unfiltered.statusCode());
+        assertEquals(json.readTree("{\"moeda\":\"ZZZ\",\"quantidade\":2,\"valorTotalRegistrado\":12.75}"),
+                json.readTree(unfiltered.body()));
+
+        var filtered = send("GET", URI.create(summary + "&status=APROVADO"), READ, null);
+        assertEquals(200, filtered.statusCode());
+        assertEquals(json.readTree("{\"moeda\":\"ZZZ\",\"quantidade\":1,\"valorTotalRegistrado\":10.25}"),
+                json.readTree(filtered.body()));
+
+        var empty = send("GET", URI.create(summary + "&status=CANCELADO"), READ, null);
+        assertEquals(200, empty.statusCode());
+        assertEquals(json.readTree("{\"moeda\":\"ZZZ\",\"quantidade\":0,\"valorTotalRegistrado\":0}"),
+                json.readTree(empty.body()));
+        for (String invalid : new String[]{"", "aprovado", "IMPREVISTO"}) {
+            assertEquals(400, send("GET", URI.create(summary + "&status=" + invalid), READ, null).statusCode());
+        }
+    }
 }

@@ -105,16 +105,25 @@ public class PagamentoController {
 
     /**
      * Read-only sum of registered payments in a single currency.
-     * This includes PENDING records and must not be interpreted as revenue.
+     * Without a status it includes all registered states, not settled revenue.
      */
     @GetMapping("/resumo/moeda")
     public ResponseEntity<ResumoMoedaResponse> resumoPorMoeda(
-            @RequestParam(required = false) String moeda) {
+            @RequestParam(required = false) String moeda,
+            @RequestParam(name = "status", required = false) String filtroStatus) {
         if (moeda == null || !moeda.matches("(?i)[a-z]{3}")) {
             return ResponseEntity.badRequest().build();
         }
         String codigo = moeda.toUpperCase(Locale.ROOT);
-        Object[] totals = repository.summarizeRegisteredByCurrency(codigo).get(0);
+        StatusPagamento selecionado;
+        try {
+            selecionado = filtroStatus == null ? null : StatusPagamento.valueOf(filtroStatus);
+        } catch (IllegalArgumentException error) {
+            return ResponseEntity.badRequest().build();
+        }
+        Object[] totals = (selecionado == null
+                ? repository.summarizeRegisteredByCurrency(codigo)
+                : repository.summarizeRegisteredByCurrencyAndStatus(codigo, selecionado)).get(0);
         long quantidade = ((Number) totals[0]).longValue();
         BigDecimal valor = totals[1] == null ? BigDecimal.ZERO : (BigDecimal) totals[1];
         return ResponseEntity.ok(new ResumoMoedaResponse(codigo, quantidade, valor));
