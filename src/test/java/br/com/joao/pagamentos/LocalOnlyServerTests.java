@@ -2,12 +2,14 @@ package br.com.joao.pagamentos;
 
 import java.net.InetAddress;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.web.server.AbstractConfigurableWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizerBeanPostProcessor;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.test.context.support.TestPropertySourceUtils;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -31,9 +33,22 @@ class LocalOnlyServerTests {
         assertThatCode(() -> customizeFactory(configuredAddress)).doesNotThrowAnyException();
     }
 
+    @Test
+    void refusesToStartWhenH2ConsoleIsEnabled() {
+        assertThatThrownBy(() -> customizeFactory(InetAddress.getLoopbackAddress(), "true"))
+                .hasRootCauseInstanceOf(IllegalStateException.class)
+                .hasStackTraceContaining("The H2 console must remain disabled");
+    }
+
     private static void customizeFactory(InetAddress address) {
+        customizeFactory(address, "false");
+    }
+
+    private static void customizeFactory(InetAddress address, String h2ConsoleEnabled) {
         // Spring applies the customizer to the factory without creating a web server or binding a socket.
         try (var context = new AnnotationConfigApplicationContext()) {
+            TestPropertySourceUtils.addInlinedPropertiesToEnvironment(context,
+                    "spring.h2.console.enabled=" + h2ConsoleEnabled);
             context.registerBean(WebServerFactoryCustomizerBeanPostProcessor.class);
             context.registerBean(LocalOnlyServer.class);
             context.registerBean(AbstractConfigurableWebServerFactory.class, () -> {
