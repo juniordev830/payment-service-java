@@ -71,4 +71,25 @@ class PagamentoStatusFilterTests {
         mockMvc.perform(get("/api/pagamentos").header("Authorization", "Bearer ci-read-token-0123456789abcdef0123456789").param("status", "PAGO"))
                 .andExpect(status().isBadRequest());
     }
+    @Test
+    void filtraMoedaAntesDePaginarECombinaComStatus() throws Exception {
+        repository.saveAndFlush(new Pagamento(new BigDecimal("10.00"), "BRL"));
+        repository.saveAndFlush(new Pagamento(new BigDecimal("20.00"), "BRL"));
+        repository.saveAndFlush(new Pagamento(new BigDecimal("30.00"), "USD"));
+        var token = "Bearer ci-read-token-0123456789abcdef0123456789";
+
+        mockMvc.perform(get("/api/pagamentos").header("Authorization", token)
+                        .param("moeda", "brl").param("status", "PENDENTE").param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].moeda").value("BRL"))
+                .andExpect(jsonPath("$[0].valor").value(20.0));
+        mockMvc.perform(get("/api/pagamentos").header("Authorization", token).param("moeda", "USD"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+        mockMvc.perform(get("/api/pagamentos").header("Authorization", token)
+                        .param("moeda", "USD").param("status", "RECUSADO"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get("/api/pagamentos").header("Authorization", token).param("moeda", ""))
+                .andExpect(status().isBadRequest());
+    }
 }

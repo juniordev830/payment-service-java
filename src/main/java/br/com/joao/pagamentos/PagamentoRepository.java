@@ -12,6 +12,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
     Page<Pagamento> findByStatus(StatusPagamento status, Pageable pageable);
+    Page<Pagamento> findByMoeda(String moeda, Pageable pageable);
+    Page<Pagamento> findByMoedaAndStatus(String moeda, StatusPagamento status, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Pagamento p where p.id = :id")

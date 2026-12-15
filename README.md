@@ -61,6 +61,7 @@ Por padrão, a aplicação inicia em `http://localhost:8080`.
 | `GET` | `/api/pagamentos/status` | Verifica se o endpoint está respondendo |
 | `GET` | `/api/pagamentos?page=0&size=20` | Lista pagamentos por página (página a partir de 0; tamanho de 1 a 50; máximo de 100.000 páginas) |
 | `GET` | `/api/pagamentos?status=PENDENTE&page=0&size=20` | Filtra por status e mantém a mesma paginação e ordenação |
+| `GET` | `/api/pagamentos?moeda=BRL&status=PENDENTE` | Filtra pelo código da moeda antes de paginar, com status opcional e sem distinguir maiúsculas |
 | `GET` | `/api/pagamentos/{id}` | Consulta um pagamento por ID |
 | `POST` | `/api/pagamentos` | Registra um pagamento com status inicial `PENDENTE` |
 | `PUT` | `/api/pagamentos/{id}/status` | Registra um desfecho demonstrativo com token de administração |
