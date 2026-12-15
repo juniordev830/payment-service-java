@@ -37,15 +37,23 @@ public class PagamentoController {
     public ResponseEntity<List<Pagamento>> listar(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
-            @RequestParam(required = false) StatusPagamento status) {
-        if (page < 0 || page > 100_000 || size < 1 || size > 50) {
+            @RequestParam(required = false) StatusPagamento status,
+            @RequestParam(required = false) String moeda) {
+        if (page < 0 || page > 100_000 || size < 1 || size > 50
+                || (moeda != null && !moeda.matches("(?i)[a-z]{3}"))) {
             return ResponseEntity.badRequest().build();
         }
         PageRequest paging = PageRequest.of(page, size,
                 Sort.by(Sort.Order.desc("criadoEm"), Sort.Order.desc("id")));
-        List<Pagamento> resultados = status == null
-                ? repository.findAll(paging).getContent()
-                : repository.findByStatus(status, paging).getContent();
+        List<Pagamento> resultados;
+        if (moeda == null) {
+            resultados = (status == null ? repository.findAll(paging)
+                    : repository.findByStatus(status, paging)).getContent();
+        } else {
+            String codigo = moeda.toUpperCase(Locale.ROOT);
+            resultados = (status == null ? repository.findByMoeda(codigo, paging)
+                    : repository.findByMoedaAndStatus(codigo, status, paging)).getContent();
+        }
         return ResponseEntity.ok(resultados);
     }
 
