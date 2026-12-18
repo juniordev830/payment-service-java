@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
 	<modelVersion>4.0.0</modelVersion>
@@ -6,25 +6,26 @@
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
 		<version>4.0.9</version>
-		<relativePath/> <!-- lookup parent from repository -->
+		<relativePath/>
 	</parent>
 	<groupId>br.com.joao</groupId>
 	<artifactId>microsservico-pagamentos</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name>microsservico-pagamentos</name>
-	<description/>
-	<url/>
+	<name>Payment Service Java</name>
+	<description>Microsserviço demonstrativo para estudo de desenvolvimento backend com Java e Spring Boot, com API REST, persistência H2 e validação de pagamentos.</description>
+	<url>https://github.com/juniordev830/payment-service-java</url>
 	<licenses>
-		<license/>
+		<license>
+			<name>MIT License</name>
+			<url>https://opensource.org/license/mit/</url>
+			<distribution>repo</distribution>
+		</license>
 	</licenses>
-	<developers>
-		<developer/>
-	</developers>
 	<scm>
-		<connection/>
-		<developerConnection/>
-		<tag/>
-		<url/>
+		<connection>scm:git:https://github.com/juniordev830/payment-service-java.git</connection>
+		<developerConnection>scm:git:ssh://git@github.com/juniordev830/payment-service-java.git</developerConnection>
+		<url>https://github.com/juniordev830/payment-service-java</url>
+		<tag>HEAD</tag>
 	</scm>
 	<properties>
 		<java.version>17</java.version>
@@ -75,4 +76,3 @@
 	</build>
 
 </project>
-
