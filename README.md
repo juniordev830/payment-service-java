@@ -208,3 +208,7 @@ Consulte o [guia técnico de validação](docs/GUIA_DE_VALIDACAO.md) antes de al
 ## Código e roteiro de estudo
 
 Como você preservaria os valores monetários ao adicionar uma nova moeda? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
+
+## Candidato de distribuição local v0.1.0
+
+Confira [construção reproduzível, execução do JAR, inventário de avisos e rollback](docs/DISTRIBUICAO_LOCAL.md) e [histórico](CHANGELOG.md). O pacote continua demonstrativo e não move dinheiro; os direitos dos componentes e a segurança operacional devem ser avaliados antes de distribuição comercial.
