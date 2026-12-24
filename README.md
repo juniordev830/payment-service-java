@@ -137,7 +137,7 @@ Cada registro contém:
 - `status`: `PENDENTE`, `APROVADO`, `RECUSADO` ou `CANCELADO`.
 - `criadoEm`: data/hora de criação em UTC.
 
-Para registrar um desfecho, envie `{"status":"APROVADO"}` à rota `PUT /api/pagamentos/{id}/status` com o token de administração. Os desfechos aceitos são `APROVADO`, `RECUSADO` e `CANCELADO`. Repetir o mesmo desfecho retorna `200 OK`. Tentar trocar um desfecho já registrado retorna `409 Conflict`. O status representa uma decisão simulada neste serviço.
+Para registrar um desfecho, envie `{"status":"APROVADO"}` à rota `PUT /api/pagamentos/{id}/status` com o token de administração. Os desfechos aceitos são `APROVADO`, `RECUSADO` e `CANCELADO`. Repetir o mesmo desfecho retorna `200 OK`. Tentar trocar um desfecho já registrado retorna `409 Conflict`. O status representa uma decisão simulada neste serviço. O POST de criação não é idempotente: repetir uma criação registra outra entrada demonstrativa. O H2 padrão é em memória, portanto os registros não sobrevivem ao encerramento do processo.
 
 ## Testes
 
@@ -160,7 +160,7 @@ A suíte JUnit 5 executa testes com Spring Boot, MockMvc e repositório JPA. Ela
 - Criar uma camada de serviço para separar regras de negócio do controlador.
 - Adicionar autenticação por usuário e regras de acesso aos pagamentos antes de qualquer implantação remota.
 - Expandir a padronização das respostas de erro (a validação e JSON malformado já possuem erros estruturados; recurso não encontrado retorna 404).
-- Implementar idempotência e transições de estado com regras explícitas.
+- Implementar chave de idempotência para a criação por POST. O desfecho por PUT já é idempotente e impede transições conflitantes.
 - Evoluir os tokens de serviço para identidades individuais, autorização por proprietário e trilha de auditoria.
 - Migrar de H2 para PostgreSQL em um ambiente de implantação.
 - Integrar um provedor de pagamentos em ambiente sandbox, sem armazenar dados sensíveis de cartão.
@@ -174,14 +174,14 @@ João Junior — estudante de Engenharia de Software, desenvolvendo projetos pr�
 
 ## Acesso aos pagamentos
 
-Configure dois tokens diferentes de pelo menos 32 bytes antes de consultar ou criar pagamentos:
+Configure dois tokens aleatórios distintos de 32 a 8185 caracteres ASCII, no formato Bearer (letras, números, `-._~+/` e `=` somente no fim). Espaços, vírgulas e caracteres de controle são inválidos.
 
 ```bash
 export PAYMENT_READ_TOKEN="substitua-por-um-token-aleatorio-com-32-bytes-ou-mais"
 export PAYMENT_ADMIN_TOKEN="use-outro-token-aleatorio-com-32-bytes-ou-mais"
 ```
 
-Envie exatamente um cabeçalho `Authorization: Bearer <token>`. Cabeçalhos duplicados ou acima de 8192 caracteres são rejeitados; o nome do esquema Bearer não diferencia maiúsculas e minúsculas. Respostas de rotas protegidas recebem `Cache-Control: no-store` e `X-Content-Type-Options: nosniff`. O token de leitura autoriza GET e HEAD; o administrativo permite as operações implementadas, incluindo POST. Sem configuração válida, a API responde 503; credenciais ausentes ou inválidas recebem 401, e escrita com token de leitura recebe 403. `GET /api/pagamentos/status` é público. O console H2 deve permanecer desabilitado: se a configuração efetiva tentar ativá-lo, o servidor se recusa a iniciar, mesmo no loopback. Este protótipo continua restrito ao loopback e não deve ser publicado como serviço de pagamentos de produção sem identidade, auditoria, armazenamento e TLS adequados.
+Envie exatamente um cabeçalho `Authorization: Bearer <token>`. Cabeçalhos duplicados ou acima de 8192 caracteres são rejeitados; o nome do esquema Bearer não diferencia maiúsculas e minúsculas e aceita um ou mais espaços entre o esquema e a credencial. Respostas de rotas protegidas recebem `Cache-Control: no-store` e `X-Content-Type-Options: nosniff`. O token de leitura autoriza GET e HEAD; o administrativo permite as operações implementadas, incluindo POST. Sem configuração válida, a API responde 503; credenciais ausentes ou inválidas recebem 401, e escrita com token de leitura recebe 403. `GET /api/pagamentos/status` é público. O console H2 deve permanecer desabilitado: se a configuração efetiva tentar ativá-lo, o servidor se recusa a iniciar, mesmo no loopback. Este protótipo continua restrito ao loopback e não deve ser publicado como serviço de pagamentos de produção sem identidade, auditoria, armazenamento e TLS adequados.
 
 
 ### Resumo por moeda (novo)

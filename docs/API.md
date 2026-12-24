@@ -13,8 +13,11 @@ O Spring Boot abre a API local no loopback por padrão. O controlador encaminha 
 | `GET /api/pagamentos/status` | Retorna a sinalização simples de disponibilidade. |
 
 ```bash
-curl 'http://127.0.0.1:8080/api/pagamentos?status=PENDENTE&size=10'
+curl -H "Authorization: Bearer $PAYMENT_READ_TOKEN" \
+  'http://127.0.0.1:8080/api/pagamentos?status=PENDENTE&size=10'
 ```
+
+Apenas o status de disponibilidade é público; todas as demais rotas exigem token de serviço configurado. POST e PUT exigem token administrativo. Repetir PUT com o mesmo desfecho é idempotente, mas repetir POST cria outra entrada. O banco H2 padrão é em memória.
 
 A API recusa JSON com propriedades duplicadas (HTTP 400, erro genérico de corpo), antes de criar ou alterar qualquer registro. O valor é representado como BigDecimal. O resumo por moeda é uma soma de registros e inclui valores pendentes.
 
