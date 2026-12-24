@@ -32,3 +32,21 @@ class InventoryTests(unittest.TestCase):
             self.assertEqual(result['missing_embedded_license'], ['b.jar'])
             with self.assertRaises(ValueError):
                 inspect(jar, b'wrong license')
+
+    def test_embedded_tomcat_modules_must_match_patched_release(self):
+        from scripts.distribution import verify_tomcat_version
+        names = ['tomcat-embed-' + module + '-11.0.30.jar'
+                 for module in ('core', 'el', 'websocket')]
+        verify_tomcat_version([{'jar': name} for name in names])
+        for old in (names[:-1], [name.replace('11.0.30', '11.0.27') for name in names],
+                    names + ['tomcat-embed-core-11.0.27.jar']):
+            with self.assertRaises(ValueError):
+                verify_tomcat_version([{'jar': name} for name in old])
+
+    def test_snakeyaml_matches_reviewed_release(self):
+        from scripts.distribution import verify_snakeyaml_version
+        verify_snakeyaml_version([{'jar': 'snakeyaml-2.7.jar'}])
+        for old in ([], ['snakeyaml-2.5.jar'], ['snakeyaml-2.6.jar'],
+                    ['snakeyaml-2.7.jar', 'snakeyaml-2.5.jar']):
+            with self.assertRaises(ValueError):
+                verify_snakeyaml_version([{'jar': name} for name in old])

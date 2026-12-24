@@ -1,4 +1,4 @@
-# Candidato de distribuição local 0.1.0
+# Candidato de distribuição local 0.1.1
 
 Este é um simulador educacional de registros e decisões de pagamento, sem
 processamento bancário, integração de adquirentes, dados reais ou publicação
@@ -12,7 +12,7 @@ Com Java 17, Python 3 e acesso ao Maven na primeira compilação:
 bash ./mvnw --batch-mode test
 python3 -m unittest discover -s tests -v
 bash ./mvnw --batch-mode clean package -DskipTests
-python3 scripts/distribution.py target/microsservico-pagamentos-0.1.0.jar --smoke
+python3 scripts/distribution.py target/microsservico-pagamentos-0.1.1.jar --smoke
 ```
 
 O CI compila o mesmo código duas vezes com timestamp fixo e compara os JARs;
@@ -32,7 +32,7 @@ Defina tokens de leitura e administração distintos, fortes e temporários
 em terminal privado (veja README). Inicie:
 
 ```sh
-java -jar target/microsservico-pagamentos-0.1.0.jar
+java -jar target/microsservico-pagamentos-0.1.1.jar
 ```
 
 O endereço padrão é http://127.0.0.1:8080. O servidor rejeita endereço
@@ -48,3 +48,9 @@ restaurar bancos reais. Para rollback, pare o processo e inicie o JAR
 anterior verificado com novos tokens. Não há recuperação de pagamentos
 porque não há pagamentos reais. Consulte PRODUCTION_READINESS.md para
 limites de armazenamento, identidade, privacidade, TLS e operação.
+
+## Atualização de segurança
+
+O Tomcat 11.0.30 substitui o 11.0.27 gerenciado pelo Spring Boot atual, seguindo os [avisos Apache](https://tomcat.apache.org/security-11.html). A validação rejeita versões divergentes dos módulos core, el e websocket. Não volte a versões vulneráveis. Isso não constitui auditoria integral das demais dependências nem prova que todos os cenários de CVE sejam alcançáveis pela configuração local.
+
+A versão SnakeYAML 2.7 também está fixada, conforme [histórico oficial](https://github.com/snakeyaml/snakeyaml/blob/master/src/changes/changes.xml) (mudança #1115) e [Maven Central](https://central.sonatype.com/artifact/org.yaml/snakeyaml/versions). O pacote recusa dependência ausente, antiga ou misturada. Não se afirma exploração específica ou eliminação de todos os riscos.
