@@ -15,6 +15,8 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
     Page<Pagamento> findByMoeda(String moeda, Pageable pageable);
     Page<Pagamento> findByMoedaAndStatus(String moeda, StatusPagamento status, Pageable pageable);
 
+    Optional<Pagamento> findByChaveCriacao(String chaveCriacao);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Pagamento p where p.id = :id")
     Optional<Pagamento> buscarParaAtualizar(@Param("id") Long id);

@@ -20,7 +20,7 @@ Conferir validação de valores e moedas, filtro por status, concorrência, reje
 
 ## Limites e próxima entrega
 
-Não testar com cartões ou chaves de pagamento reais. Próxima etapa: separar domínio de transporte, auditoria de mudanças de status e testes de idempotência.
+Não testar com cartões ou chaves de pagamento reais. Próxima etapa: separar domínio de transporte, auditoria de mudanças de status e testes de idempotência durável entre instâncias; o HTTP local já testa replay, conflito e concorrência.
 
 ### Checklist para PR
 
