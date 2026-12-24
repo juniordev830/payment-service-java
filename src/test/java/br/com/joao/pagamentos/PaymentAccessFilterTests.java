@@ -62,6 +62,24 @@ class PaymentAccessFilterTests {
     }
 
     @Test
+    void rejectsMalformedConfiguredTokensAndAcceptsValidBearerSpacing() throws Exception {
+        for (String invalid : List.of(" ".repeat(32), READ + ",another", READ + " extra",
+                READ + "\t", READ + "é", "x".repeat(8190))) {
+            assertEquals(503, request(new PaymentAccessFilter(invalid, ADMIN),
+                    "GET", "/api/pagamentos", invalid));
+        }
+        var filter = new PaymentAccessFilter(READ, ADMIN);
+        var req = new MockHttpServletRequest("GET", "/api/pagamentos");
+        req.addHeader("Authorization", "Bearer   " + READ);
+        var response = new MockHttpServletResponse();
+        filter.doFilter(req, response, new MockFilterChain());
+        assertEquals(200, response.getStatus());
+        for (String invalid : List.of(READ + ", Bearer " + ADMIN, READ + " ", READ + "\t")) {
+            assertEquals(401, request(filter, "GET", "/api/pagamentos", invalid));
+        }
+    }
+
+    @Test
     void rejectsOversizedCredential() throws Exception {
         var filter = new PaymentAccessFilter(READ, ADMIN);
         assertEquals(401, request(filter, "GET", "/api/pagamentos", "x".repeat(8193)));
