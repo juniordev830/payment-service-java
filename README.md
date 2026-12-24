@@ -12,6 +12,45 @@ A API exige tokens de serviço distintos para leitura e administração; veja [c
 
 A listagem é paginada (padrão: 20; máximo: 50 registros). Os tokens não representam usuários e não isolam pagamentos por proprietário: qualquer portador de um token de leitura ou administração pode consultar todos os registros demonstrativos. O servidor embutido inicia em `127.0.0.1` por padrão e recusa escutar fora do loopback. O módulo do console web H2 não é incluído no pacote, mas o banco H2 permanece disponível. Não encaminhe esse serviço por um proxy público: a restrição de bind não impede um proxy local de expor a API. Antes de qualquer exposição remota, faltam identidade por usuário, autorização por recurso, auditoria, TLS e configuração de produção.
 
+## Mapa de arquitetura
+
+```mermaid
+flowchart TD
+  subgraph MAPA["Serviço demonstrativo local"]
+    Start("Inicialização loopback<br/>LocalOnlyServer.java")
+    HTTP("HTTP local<br/>Spring MVC")
+    Access("Filtro de acesso<br/>PaymentAccessFilter.java")
+    JSON("Validação de JSON<br/>JacksonRequestConfiguration.java")
+    Controller("Consultas e operações<br/>PagamentoController.java")
+    Repo("Persistência e bloqueio<br/>PagamentoRepository.java")
+    DB("Banco local H2<br/>Pagamento.java")
+    Start -->|"restringe escuta"| HTTP
+    HTTP -->|"encaminha requisição"| Access
+    Access -->|"autoriza consultas"| Controller
+    Access -->|"autoriza escrita"| JSON
+    JSON -->|"valida corpo"| Controller
+    Controller -->|"lê ou registra"| Repo
+    Repo -->|"executa JPA"| DB
+  end
+  classDef entry fill:#DCECFB,stroke:#587B9A,color:#172C42
+  classDef gate fill:#FBE8D7,stroke:#A07146,color:#462D1A
+  classDef persistence fill:#DDF2E6,stroke:#498467,color:#193B2C
+  classDef domain fill:#F7DFE8,stroke:#9B6280,color:#43243A
+  class Start,HTTP entry
+  class Access,JSON gate
+  class Controller domain
+  class Repo,DB persistence
+  style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642
+  linkStyle default stroke:#51466e,stroke-width:2px
+```
+
+Fontes do mapa: [limite de escuta](src/main/java/br/com/joao/pagamentos/LocalOnlyServer.java),
+[filtro](src/main/java/br/com/joao/pagamentos/PaymentAccessFilter.java),
+[JSON](src/main/java/br/com/joao/pagamentos/JacksonRequestConfiguration.java),
+[controlador](src/main/java/br/com/joao/pagamentos/PagamentoController.java) e
+[repositório](src/main/java/br/com/joao/pagamentos/PagamentoRepository.java).
+Não há integração com gateway financeiro real.
+
 ## Tecnologias
 
 - Java 17
@@ -83,7 +122,7 @@ Content-Type: application/json
 }
 ```
 
-A API valida que o valor seja maior que zero, tenha no máximo duas casas decimais e que a moeda contenha três letras. O código normaliza a moeda para maiúsculas. O status inicial é definido pelo servidor; o cliente não pode escolher o estado do pagamento no corpo da requisição.
+A API valida que o valor seja maior que zero, tenha no máximo duas casas decimais e que a moeda contenha três letras. O código normaliza a moeda para maiúsculas. O status inicial é definido pelo servidor; o cliente não pode escolher o estado do pagamento no corpo da requisição. Propriedades JSON duplicadas são recusadas com HTTP 400 antes de qualquer gravação. Consulte o [contrato da API](docs/API.md).
 
 Resposta esperada para uma criação válida: HTTP `201 Created`, com o pagamento persistido, seu ID, status e horário de criação em UTC, com precisão de microssegundos. O mesmo instante
 é retornado na consulta e não muda quando se registra um desfecho. O cabeçalho `Location: pagamentos/{id}` é relativo: resolva-o usando a URL do POST para consultar o registro com um token autorizado.
