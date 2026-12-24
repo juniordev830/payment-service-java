@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>br.com.joao</groupId>
 	<artifactId>microsservico-pagamentos</artifactId>
-	<version>0.0.1-SNAPSHOT</version>
+	<version>0.1.0</version>
 	<name>Payment Service Java</name>
 	<description>Microsserviço demonstrativo para estudo de desenvolvimento backend com Java e Spring Boot, com API REST, persistência H2 e validação de pagamentos.</description>
 	<url>https://github.com/juniordev830/payment-service-java</url>
@@ -29,6 +29,7 @@
 	</scm>
 	<properties>
 		<java.version>17</java.version>
+		<project.build.outputTimestamp>2026-12-24T00:00:00Z</project.build.outputTimestamp>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -67,6 +68,14 @@
 	</dependencies>
 
 	<build>
+        <resources>
+            <resource><directory>src/main/resources</directory></resource>
+            <resource>
+                <directory>${project.basedir}</directory>
+                <targetPath>META-INF</targetPath>
+                <includes><include>LICENSE</include></includes>
+            </resource>
+        </resources>
 		<plugins>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
