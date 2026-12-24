@@ -16,6 +16,6 @@ O Spring Boot abre a API local no loopback por padrão. O controlador encaminha 
 curl 'http://127.0.0.1:8080/api/pagamentos?status=PENDENTE&size=10'
 ```
 
-O valor é representado como BigDecimal. O resumo por moeda é uma soma de registros e inclui valores pendentes.
+A API recusa JSON com propriedades duplicadas (HTTP 400, erro genérico de corpo), antes de criar ou alterar qualquer registro. O valor é representado como BigDecimal. O resumo por moeda é uma soma de registros e inclui valores pendentes.
 
 Implementação em [src/main/java/br/com/joao/pagamentos/PagamentoController.java](../src/main/java/br/com/joao/pagamentos/PagamentoController.java). [Guia do código](ENGENHARIA_REVERSA.md).

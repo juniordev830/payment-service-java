@@ -88,4 +88,29 @@ class PagamentoCriacaoHttpTests {
             assertEquals(400, send("GET", URI.create(summary + "&status=" + invalid), READ, null).statusCode());
         }
     }
+    @Test
+    void camposJsonDuplicadosNaoCriamNemAlteramRegistros() throws Exception {
+        URI root = URI.create("http://127.0.0.1:" + port + "/api/pagamentos");
+        URI summary = URI.create(root + "/resumo/moeda?moeda=XXX");
+        var before = json.readTree(send("GET", summary, READ, null).body());
+        for (String body : new String[]{
+                "{\"valor\":10.25,\"valor\":20.25,\"moeda\":\"XXX\"}",
+                "{\"valor\":10.25,\"moeda\":\"XXX\",\"moeda\":\"XXX\"}"
+        }) {
+            var rejected = send("POST", root, ADMIN, body);
+            assertEquals(400, rejected.statusCode());
+            assertEquals("JSON inválido ou incompleto", json.readTree(rejected.body()).get("errors").get("body").asString());
+        }
+        assertEquals(before, json.readTree(send("GET", summary, READ, null).body()));
+        var created = send("POST", root, ADMIN, "{\"valor\":10.25,\"moeda\":\"XXX\"}");
+        assertEquals(201, created.statusCode());
+        URI detail = root.resolve(created.headers().firstValue("Location").orElseThrow());
+        var duplicated = send("PUT", URI.create(detail + "/status"), ADMIN,
+                "{\"status\":\"APROVADO\",\"status\":\"RECUSADO\"}");
+        assertEquals(400, duplicated.statusCode());
+        assertEquals("PENDENTE", json.readTree(send("GET", detail, READ, null).body()).get("status").asString());
+        var updated = send("PUT", URI.create(detail + "/status"), ADMIN, "{\"status\":\"APROVADO\"}");
+        assertEquals(200, updated.statusCode());
+    }
+
 }
