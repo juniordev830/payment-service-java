@@ -6,6 +6,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -111,6 +114,78 @@ class PagamentoCriacaoHttpTests {
         assertEquals("PENDENTE", json.readTree(send("GET", detail, READ, null).body()).get("status").asString());
         var updated = send("PUT", URI.create(detail + "/status"), ADMIN, "{\"status\":\"APROVADO\"}");
         assertEquals(200, updated.statusCode());
+    }
+
+
+    private HttpRequest keyedPost(URI root, String token, String body, String... keys) {
+        var request = HttpRequest.newBuilder(root).timeout(Duration.ofSeconds(10))
+                .header("Authorization", token).header("Content-Type", "application/json");
+        for (String key : keys) request.header("Idempotency-Key", key);
+        return request.POST(HttpRequest.BodyPublishers.ofString(body)).build();
+    }
+
+    @Test
+    void retriesComMesmaChaveNaoDuplicamEConflitosNaoAlteram() throws Exception {
+        URI root = URI.create("http://127.0.0.1:" + port + "/api/pagamentos");
+        String key = "fixture-retry-A";
+        var first = client.send(keyedPost(root, ADMIN, "{\"valor\":12.30,\"moeda\":\"AAA\"}", key),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(201, first.statusCode());
+        var replay = client.send(keyedPost(root, ADMIN, "{\"valor\":12.3,\"moeda\":\"aaa\"}", key),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, replay.statusCode());
+        assertEquals(first.headers().firstValue("Location"), replay.headers().firstValue("Location"));
+        assertEquals(json.readTree(first.body()).get("id"), json.readTree(replay.body()).get("id"));
+        assertFalse(replay.body().contains(key));
+        var conflict = client.send(keyedPost(root, ADMIN, "{\"valor\":13,\"moeda\":\"AAA\"}", key),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(409, conflict.statusCode());
+        URI detail = root.resolve(first.headers().firstValue("Location").orElseThrow());
+        assertEquals(200, send("PUT", URI.create(detail + "/status"), ADMIN,
+                "{\"status\":\"APROVADO\"}").statusCode());
+        var afterStatus = client.send(keyedPost(root, ADMIN, "{\"valor\":12.30,\"moeda\":\"AAA\"}", key),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, afterStatus.statusCode());
+        assertEquals("APROVADO", json.readTree(afterStatus.body()).get("status").asString());
+        var summary = json.readTree(send("GET", URI.create(root + "/resumo/moeda?moeda=AAA"), READ, null).body());
+        assertEquals(1, summary.get("quantidade").asLong());
+    }
+
+    @Test
+    void concorrenciaComChaveUnicaCriaSomenteUmRegistro() throws Exception {
+        URI root = URI.create("http://127.0.0.1:" + port + "/api/pagamentos");
+        var responses = new ArrayList<CompletableFuture<HttpResponse<String>>>();
+        for (int i = 0; i < 8; i++) {
+            responses.add(client.sendAsync(keyedPost(root, ADMIN, "{\"valor\":7,\"moeda\":\"BBB\"}", "fixture-concurrent-B"),
+                    HttpResponse.BodyHandlers.ofString()));
+        }
+        int created = 0;
+        String location = null;
+        for (var pending : responses) {
+            var response = pending.get(15, TimeUnit.SECONDS);
+            assertTrue(response.statusCode() == 201 || response.statusCode() == 200);
+            if (response.statusCode() == 201) created++;
+            String next = response.headers().firstValue("Location").orElseThrow();
+            if (location == null) location = next;
+            assertEquals(location, next);
+        }
+        assertEquals(1, created);
+        var summary = json.readTree(send("GET", URI.create(root + "/resumo/moeda?moeda=BBB"), READ, null).body());
+        assertEquals(1, summary.get("quantidade").asLong());
+    }
+
+    @Test
+    void rejeitaChavesInvalidasEDuplicadasSemGravacao() throws Exception {
+        URI root = URI.create("http://127.0.0.1:" + port + "/api/pagamentos");
+        String body = "{\"valor\":1,\"moeda\":\"CCC\"}";
+        for (String[] keys : new String[][]{{""}, {"a,b"}, {"a".repeat(129)}, {"one", "two"}}) {
+            var response = client.send(keyedPost(root, ADMIN, body, keys), HttpResponse.BodyHandlers.ofString());
+            assertEquals(400, response.statusCode());
+        }
+        assertEquals(403, client.send(keyedPost(root, READ, body, "fixture-denied"),
+                HttpResponse.BodyHandlers.ofString()).statusCode());
+        var summary = json.readTree(send("GET", URI.create(root + "/resumo/moeda?moeda=CCC"), READ, null).body());
+        assertEquals(0, summary.get("quantidade").asLong());
     }
 
 }

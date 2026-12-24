@@ -1,9 +1,14 @@
 package br.com.joao.pagamentos;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -27,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class PagamentoController {
 
     private final PagamentoRepository repository;
+    private final Object creationLock = new Object();
 
     public PagamentoController(PagamentoRepository repository) {
         this.repository = repository;
@@ -65,15 +71,48 @@ public class PagamentoController {
     }
 
     @PostMapping
-    public ResponseEntity<Pagamento> criar(@Valid @RequestBody CriarPagamentoRequest request) {
-        Pagamento pagamento = new Pagamento(
-                request.valor(),
-                request.moeda().toUpperCase(Locale.ROOT)
-        );
-        Pagamento salvo = repository.save(pagamento);
+    public ResponseEntity<Pagamento> criar(@Valid @RequestBody CriarPagamentoRequest request,
+            HttpServletRequest httpRequest) {
+        var headers = httpRequest.getHeaders("Idempotency-Key");
+        String moeda = request.moeda().toUpperCase(Locale.ROOT);
+        if (headers == null || !headers.hasMoreElements()) {
+            return created(repository.save(new Pagamento(request.valor(), moeda)));
+        }
+        String key = headers.nextElement();
+        if (headers.hasMoreElements() || !key.matches("[A-Za-z0-9._~-]{1,128}")) {
+            return ResponseEntity.badRequest().build();
+        }
+        String digest = hashKey(key);
+        // The local demo supports one process. Hold the lock until save's transaction commits;
+        // the unique digest additionally prevents duplicate rows if storage is shared.
+        synchronized (creationLock) {
+            Pagamento existing = repository.findByChaveCriacao(digest).orElse(null);
+            if (existing != null) {
+                if (existing.getValor().compareTo(request.valor()) != 0 || !existing.getMoeda().equals(moeda)) {
+                    return ResponseEntity.status(HttpStatus.CONFLICT).build();
+                }
+                return ResponseEntity.ok().location(location(existing)).body(existing);
+            }
+            return created(repository.save(new Pagamento(request.valor(), moeda, digest)));
+        }
+    }
+
+    private static String hashKey(String key) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(key.getBytes(StandardCharsets.US_ASCII)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
+
+    private static URI location(Pagamento pagamento) {
         // Resolving this against the POST URI preserves the client-facing context path.
-        URI location = URI.create("pagamentos/" + salvo.getId());
-        return ResponseEntity.created(location).body(salvo);
+        return URI.create("pagamentos/" + pagamento.getId());
+    }
+
+    private static ResponseEntity<Pagamento> created(Pagamento pagamento) {
+        return ResponseEntity.created(location(pagamento)).body(pagamento);
     }
 
     public record StatusRequest(@NotNull StatusPagamento status) {}

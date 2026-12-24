@@ -44,6 +44,15 @@ public class Pagamento {
         this.status = StatusPagamento.PENDENTE;
     }
 
+    // Nullable for existing clients; only the digest is stored and never exposed by the API.
+    @Column(unique = true, length = 64, updatable = false)
+    private String chaveCriacao;
+
+    Pagamento(BigDecimal valor, String moeda, String chaveCriacao) {
+        this(valor, moeda);
+        this.chaveCriacao = chaveCriacao;
+    }
+
     @PrePersist
     void prepararPersistencia() {
         if (criadoEm == null) {

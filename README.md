@@ -21,9 +21,9 @@ flowchart TD
     HTTP("HTTP local<br/>Spring MVC")
     Access("Filtro de acesso<br/>PaymentAccessFilter.java")
     JSON("Validação de JSON<br/>JacksonRequestConfiguration.java")
-    Controller("Consultas e operações<br/>PagamentoController.java")
+    Controller("Consultas, operações e criação idempotente<br/>PagamentoController.java")
     Repo("Persistência e bloqueio<br/>PagamentoRepository.java")
-    DB("Banco local H2<br/>Pagamento.java")
+    DB("Banco local H2, digest único<br/>Pagamento.java")
     Start -->|"restringe escuta"| HTTP
     HTTP -->|"encaminha requisição"| Access
     Access -->|"autoriza consultas"| Controller
@@ -113,6 +113,7 @@ O parâmetro opcional `status` aceita `PENDENTE`, `APROVADO`, `RECUSADO` ou `CAN
 POST /api/pagamentos
 Authorization: Bearer <PAYMENT_ADMIN_TOKEN>
 Content-Type: application/json
+Idempotency-Key: exemplo-operacao-ficticia-01
 ```
 
 ```json
@@ -137,7 +138,7 @@ Cada registro contém:
 - `status`: `PENDENTE`, `APROVADO`, `RECUSADO` ou `CANCELADO`.
 - `criadoEm`: data/hora de criação em UTC.
 
-Para registrar um desfecho, envie `{"status":"APROVADO"}` à rota `PUT /api/pagamentos/{id}/status` com o token de administração. Os desfechos aceitos são `APROVADO`, `RECUSADO` e `CANCELADO`. Repetir o mesmo desfecho retorna `200 OK`. Tentar trocar um desfecho já registrado retorna `409 Conflict`. O status representa uma decisão simulada neste serviço. O POST de criação não é idempotente: repetir uma criação registra outra entrada demonstrativa. O H2 padrão é em memória, portanto os registros não sobrevivem ao encerramento do processo.
+Para registrar um desfecho, envie `{"status":"APROVADO"}` à rota `PUT /api/pagamentos/{id}/status` com o token de administração. Os desfechos aceitos são `APROVADO`, `RECUSADO` e `CANCELADO`. Repetir o mesmo desfecho retorna `200 OK`. Tentar trocar um desfecho já registrado retorna `409 Conflict`. O status representa uma decisão simulada neste serviço. Para evitar duplicação em tentativas de criação, use o cabeçalho opcional `Idempotency-Key` (1–128 caracteres ASCII alfanuméricos, ponto, sublinhado, til ou hífen; exatamente um cabeçalho). A primeira criação retorna `201`; repetir a chave com mesmo valor numérico e moeda normalizada retorna `200`, o mesmo `Location` e o estado **atual** do registro. Reusar a chave com valor ou moeda diferente retorna `409` sem criar outra entrada. Chave inválida ou duplicada retorna `400`. Sem chave, cada POST cria uma entrada, como antes. Gere uma chave aleatória por operação; não use dados financeiros, pessoais ou credenciais. Apenas o digest SHA-256 é armazenado, nunca retornado pela API. A proteção contra concorrência é para uma única instância deste serviço local; o H2 padrão é em memória e tanto registros quanto chaves desaparecem ao encerrar o processo.
 
 ## Testes
 
@@ -153,14 +154,14 @@ No Windows PowerShell:
 .\mvnw.cmd test
 ```
 
-A suíte JUnit 5 executa testes com Spring Boot, MockMvc e repositório JPA. Ela cobre persistência e consulta por ID, HTTP 201/400/404, normalização de moeda, rejeição de valores e moedas inválidos, impossibilidade de definir o status inicial pelo corpo da requisição e erros JSON de validação estruturados. Os testes de acesso cobrem tokens ausentes/inválidos, permissões de leitura, configuração inválida, context path e variações de URI com codificação e parâmetros de matriz.
+A suíte JUnit 5 executa testes com Spring Boot, MockMvc e repositório JPA, incluindo HTTP real no loopback para repetição, conflitos, cabeçalhos inválidos e oito chamadas simultâneas com uma chave. Ela cobre persistência e consulta por ID, HTTP 201/400/404, normalização de moeda, rejeição de valores e moedas inválidos, impossibilidade de definir o status inicial pelo corpo da requisição e erros JSON de validação estruturados. Os testes de acesso cobrem tokens ausentes/inválidos, permissões de leitura, configuração inválida, context path e variações de URI com codificação e parâmetros de matriz.
 
 ## Próximas etapas
 
 - Criar uma camada de serviço para separar regras de negócio do controlador.
 - Adicionar autenticação por usuário e regras de acesso aos pagamentos antes de qualquer implantação remota.
 - Expandir a padronização das respostas de erro (a validação e JSON malformado já possuem erros estruturados; recurso não encontrado retorna 404).
-- Implementar chave de idempotência para a criação por POST. O desfecho por PUT já é idempotente e impede transições conflitantes.
+- Evoluir a idempotência local para chaves vinculadas à identidade em persistência durável, validando múltiplas instâncias e recuperação após falhas.
 - Evoluir os tokens de serviço para identidades individuais, autorização por proprietário e trilha de auditoria.
 - Migrar de H2 para PostgreSQL em um ambiente de implantação.
 - Integrar um provedor de pagamentos em ambiente sandbox, sem armazenar dados sensíveis de cartão.
