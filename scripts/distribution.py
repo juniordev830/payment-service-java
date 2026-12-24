@@ -57,6 +57,20 @@ def inspect(jar, root_license):
             'missing_embedded_license': missing}
 
 
+def verify_tomcat_version(runtime):
+    expected = {'tomcat-embed-' + module + '-11.0.30.jar'
+                for module in ('core', 'el', 'websocket')}
+    actual = {item['jar'] for item in runtime if item['jar'].startswith('tomcat-embed-')}
+    if actual != expected:
+        raise ValueError(f'Expected patched Tomcat modules {sorted(expected)}, found {sorted(actual)}')
+
+
+def verify_snakeyaml_version(runtime):
+    actual = {item['jar'] for item in runtime if item['jar'].startswith('snakeyaml-')}
+    if actual != {'snakeyaml-2.7.jar'}:
+        raise ValueError(f'Expected SnakeYAML 2.7, found {sorted(actual)}')
+
+
 def smoke(jar, *, launch=None):
     with tempfile.TemporaryDirectory() as directory:
         with socket.socket() as sock:
@@ -136,6 +150,9 @@ if __name__ == '__main__':
     parser.add_argument('--license', type=Path, default=Path('LICENSE'))
     parser.add_argument('--smoke', action='store_true')
     args = parser.parse_args()
-    print(json.dumps(inspect(args.jar, args.license.read_bytes()), indent=2))
+    inventory = inspect(args.jar, args.license.read_bytes())
+    verify_tomcat_version(inventory['runtime'])
+    verify_snakeyaml_version(inventory['runtime'])
+    print(json.dumps(inventory, indent=2))
     if args.smoke:
         smoke(args.jar)
