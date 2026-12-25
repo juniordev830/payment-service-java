@@ -17,6 +17,16 @@ import java.time.temporal.ChronoUnit;
 @Table(name = "pagamentos")
 public class Pagamento {
 
+    static final String DEMO = "@demo";
+
+    @Column(nullable = false, length = 48, updatable = false)
+    private String titular = DEMO;
+
+    Pagamento(BigDecimal valor, String moeda, String chave, String titular) {
+        this(valor, moeda, chave);
+        this.titular = java.util.Objects.requireNonNull(titular);
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
