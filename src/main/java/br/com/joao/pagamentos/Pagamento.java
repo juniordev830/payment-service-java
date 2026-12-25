@@ -22,9 +22,23 @@ public class Pagamento {
     @Column(nullable = false, length = 48, updatable = false)
     private String titular = DEMO;
 
-    Pagamento(BigDecimal valor, String moeda, String chave, String titular) {
+    // The database sequence is internal: in owner mode it would reveal activity of other owners.
+    @Column(unique = true, updatable = false)
+    private Long idPublico;
+
+    Pagamento(BigDecimal valor, String moeda, String chave, String titular, Long idPublico) {
         this(valor, moeda, chave);
         this.titular = java.util.Objects.requireNonNull(titular);
+        if (DEMO.equals(titular) != (idPublico == null)) {
+            throw new IllegalArgumentException("Invalid payment identifier scope");
+        }
+        this.idPublico = idPublico;
+    }
+
+    Long identificadorExposto() {
+        // Never expose a raw internal id from unsupported legacy owner data.
+        return DEMO.equals(titular) ? id : java.util.Objects.requireNonNull(idPublico,
+                "Owner receipt requires an opaque identifier");
     }
 
     @Id

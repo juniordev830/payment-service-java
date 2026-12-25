@@ -1,5 +1,12 @@
 # Histórico
 
+## 0.2.0
+
+- Modo local opcional por titular: separação de registros, consultas, resumos e idempotência; preservado o modo compartilhado original.
+- Recibos opacos numéricos no modo por titular, sem expor a sequência interna compartilhada; DTO explícito, consultas filtradas e regressões HTTP reais de concorrência/acesso cruzado.
+- Auditoria local diferencia o status observado de falhas propagadas; smoke do JAR valida os dois modos separadamente com dados fictícios e ausência de segredos nos logs.
+- A sessão H2 permanece volátil, sem migração de bancos antigos ou suporte à operação financeira real.
+
 ## 0.1.1
 
 - Tomcat embarcado alinhado na versão 11.0.30, conforme [avisos oficiais de segurança](https://tomcat.apache.org/security-11.html), que incluem correções para versões até 11.0.29. A distribuição verifica as três bibliotecas efetivamente incorporadas.

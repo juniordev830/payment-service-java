@@ -110,10 +110,17 @@ public final class PaymentAccessFilter extends OncePerRequestFilter {
                 return;
             }
             request.setAttribute(OWNER, owner);
+            boolean completed = false;
             try {
                 chain.doFilter(request, response);
+                completed = true;
             } finally {
-                AUTHORIZATION_AUDIT.info("event=payment_owner_access actor={} status={}", owner, response.getStatus());
+                // A propagated exception can become HTTP 500 only after the filter returns.
+                if (completed) {
+                    AUTHORIZATION_AUDIT.info("event=payment_owner_access actor={} status={}", owner, response.getStatus());
+                } else {
+                    AUTHORIZATION_AUDIT.info("event=payment_owner_access actor={} outcome=handler_error", owner);
+                }
             }
             return;
         }

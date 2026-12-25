@@ -8,6 +8,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,6 +33,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/pagamentos")
 public class PagamentoController {
 
+    // 52 random bits, entirely in JavaScript's exact integer range, distinct from normal demo sequences.
+    private static final long MIN_PUBLIC_ID = 1L << 52;
+    private static final long MAX_PUBLIC_ID_EXCLUSIVE = 1L << 53;
+    private final SecureRandom random = new SecureRandom();
     private final PagamentoRepository repository;
     private final Object creationLock = new Object();
 
@@ -41,7 +46,7 @@ public class PagamentoController {
 
     // Both filtered and unfiltered results are bounded by the same pagination.
     @GetMapping
-    public ResponseEntity<List<Pagamento>> listar(@RequestAttribute(PaymentAccessFilter.OWNER) String titular,
+    public ResponseEntity<List<PagamentoResponse>> listar(@RequestAttribute(PaymentAccessFilter.OWNER) String titular,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) StatusPagamento status,
@@ -61,23 +66,26 @@ public class PagamentoController {
             resultados = (status == null ? repository.findByMoedaAndTitular(codigo, titular, paging)
                     : repository.findByMoedaAndStatusAndTitular(codigo, status, titular, paging)).getContent();
         }
-        return ResponseEntity.ok(resultados);
+        return ResponseEntity.ok(resultados.stream().map(PagamentoResponse::de).toList());
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Pagamento> buscarPorId(@RequestAttribute(PaymentAccessFilter.OWNER) String titular, @PathVariable Long id) {
-        return repository.findByIdAndTitular(id, titular)
+    public ResponseEntity<PagamentoResponse> buscarPorId(@RequestAttribute(PaymentAccessFilter.OWNER) String titular, @PathVariable Long id) {
+        return repository.buscarPorIdentificador(titular, id)
+                .map(PagamentoResponse::de)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @PostMapping
-    public ResponseEntity<Pagamento> criar(@RequestAttribute(PaymentAccessFilter.OWNER) String titular, @Valid @RequestBody CriarPagamentoRequest request,
+    public ResponseEntity<PagamentoResponse> criar(@RequestAttribute(PaymentAccessFilter.OWNER) String titular, @Valid @RequestBody CriarPagamentoRequest request,
             HttpServletRequest httpRequest) {
         var headers = httpRequest.getHeaders("Idempotency-Key");
         String moeda = request.moeda().toUpperCase(Locale.ROOT);
         if (headers == null || !headers.hasMoreElements()) {
-            return created(repository.save(new Pagamento(request.valor(), moeda, null, titular)));
+            synchronized (creationLock) {
+                return created(gravar(request.valor(), moeda, null, titular));
+            }
         }
         String key = headers.nextElement();
         if (headers.hasMoreElements() || !key.matches("[A-Za-z0-9._~-]{1,128}")) {
@@ -92,10 +100,21 @@ public class PagamentoController {
                 if (existing.getValor().compareTo(request.valor()) != 0 || !existing.getMoeda().equals(moeda)) {
                     return ResponseEntity.status(HttpStatus.CONFLICT).build();
                 }
-                return ResponseEntity.ok().location(location(existing)).body(existing);
+                return ResponseEntity.ok().location(location(existing)).body(PagamentoResponse.de(existing));
             }
-            return created(repository.save(new Pagamento(request.valor(), moeda, digest, titular)));
+            return created(gravar(request.valor(), moeda, digest, titular));
         }
+    }
+
+    // Called with creationLock held; the DB unique constraint is an additional integrity guard.
+    private Pagamento gravar(BigDecimal valor, String moeda, String digest, String titular) {
+        Long idPublico = null;
+        if (!Pagamento.DEMO.equals(titular)) {
+            do {
+                idPublico = random.nextLong(MIN_PUBLIC_ID, MAX_PUBLIC_ID_EXCLUSIVE);
+            } while (repository.existsByIdPublico(idPublico));
+        }
+        return repository.save(new Pagamento(valor, moeda, digest, titular, idPublico));
     }
 
     private static String hashKey(String key) {
@@ -109,18 +128,18 @@ public class PagamentoController {
 
     private static URI location(Pagamento pagamento) {
         // Resolving this against the POST URI preserves the client-facing context path.
-        return URI.create("pagamentos/" + pagamento.getId());
+        return URI.create("pagamentos/" + pagamento.identificadorExposto());
     }
 
-    private static ResponseEntity<Pagamento> created(Pagamento pagamento) {
-        return ResponseEntity.created(location(pagamento)).body(pagamento);
+    private static ResponseEntity<PagamentoResponse> created(Pagamento pagamento) {
+        return ResponseEntity.created(location(pagamento)).body(PagamentoResponse.de(pagamento));
     }
 
     public record StatusRequest(@NotNull StatusPagamento status) {}
 
     @Transactional
     @PutMapping("/{id}/status")
-    public ResponseEntity<Pagamento> registrarStatus(@RequestAttribute(PaymentAccessFilter.OWNER) String titular,
+    public ResponseEntity<PagamentoResponse> registrarStatus(@RequestAttribute(PaymentAccessFilter.OWNER) String titular,
             @PathVariable Long id, @Valid @RequestBody StatusRequest request) {
         if (request.status() == StatusPagamento.PENDENTE) {
             return ResponseEntity.badRequest().build();
@@ -130,7 +149,7 @@ public class PagamentoController {
         if (!pagamento.registrarDesfecho(request.status())) {
             return ResponseEntity.status(HttpStatus.CONFLICT).build();
         }
-        return ResponseEntity.ok(pagamento);
+        return ResponseEntity.ok(PagamentoResponse.de(pagamento));
     }
 
     @GetMapping("/resumo")

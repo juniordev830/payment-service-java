@@ -4,8 +4,8 @@ O Spring Boot abre a API local no loopback por padrão. O controlador encaminha 
 
 | Recurso | Comportamento |
 | --- | --- |
-| `GET /api/pagamentos` | Lista registros por data e id decrescentes. Aceita status, page (padrão 0) e size (padrão 20, máximo 50). |
-| `GET /api/pagamentos/{id}` | Retorna um pagamento. Id ausente no banco recebe 404. |
+| `GET /api/pagamentos` | Lista registros do titular autenticado (ou do modo compartilhado) por data e sequência interna decrescentes. Aceita status, page (padrão 0) e size (padrão 20, máximo 50). |
+| `GET /api/pagamentos/{id}` | Retorna um pagamento do titular autenticado. Id ausente ou de outra conta recebe 404. |
 | `POST /api/pagamentos` | Registra valor de pelo menos 0,01, até dez dígitos inteiros e duas casas decimais, com código de moeda de três letras. Retorna 201, o registro criado e `Location` relativo à URL do POST. Opcionalmente, aceita `Idempotency-Key` (veja abaixo). |
 | `PUT /api/pagamentos/{id}/status` | Registra um desfecho APROVADO, RECUSADO ou CANCELADO. PENDENTE recebe 400; transição conflitante recebe 409. |
 | `GET /api/pagamentos/resumo` | Conta registros por status e no total. |
@@ -17,18 +17,18 @@ curl -H "Authorization: Bearer $PAYMENT_READ_TOKEN" \
   'http://127.0.0.1:8080/api/pagamentos?status=PENDENTE&size=10'
 ```
 
-Apenas o status de disponibilidade é público; todas as demais rotas exigem token de serviço configurado. POST e PUT exigem token administrativo. Repetir PUT com o mesmo desfecho é idempotente. POST sem chave preserva o comportamento anterior (nova entrada por chamada). O banco H2 padrão é em memória.
+Apenas o status de disponibilidade é público. No modo compartilhado, POST e PUT exigem token administrativo; no modo por titular, cada operação exige a credencial da conta, com consultas e gravações limitadas aos respectivos registros. O campo público `id` permanece numérico, mas é um recibo opaco de 52 bits aleatórios no intervalo seguro para JavaScript (2^52 a 2^53−1) no modo por titular. O ID interno não é aceito nem serializado nesse modo. A versão 0.2.0 mantém os IDs originais no modo compartilhado. A representação sempre contém apenas `id`, `valor`, `moeda`, `status`, `criadoEm`. Repetir PUT com o mesmo desfecho é idempotente. POST sem chave preserva o comportamento anterior (nova entrada por chamada). O banco H2 padrão é em memória.
 
 ## Repetição segura de criação (escopo local)
 
-| Solicitação autenticada como administrador | Resultado |
+| Solicitação autenticada como administrador ou titular | Resultado |
 | --- | --- |
 | Chave inédita, corpo válido | 201 com registro e Location |
 | Mesma chave, mesmo valor numérico e mesma moeda (sem distinguir maiúsculas) | 200 com registro atual e mesmo Location |
 | Mesma chave, valor ou moeda divergente | 409 sem criar outra entrada |
 | Chave vazia, repetida em mais de um cabeçalho, inválida ou acima de 128 caracteres | 400 antes da gravação |
 
-Envie uma chave ASCII aleatória de 1 a 128 caracteres no formato `[A-Za-z0-9._~-]+`, sem dados pessoais, credenciais ou informações financeiras. A comparação das chaves diferencia maiúsculas. A validação de corpo e a autorização continuam obrigatórias, inclusive no replay. A chave é guardada como digest SHA-256 exclusivo e não integra nenhuma representação JSON do pagamento. As criações com chave são serializadas em uma única instância; não há garantia de replay entre processos ou reinícios com banco em memória. A chave não expira enquanto o registro existir. Antes de acessar pela internet são necessários isolamento por identidade e armazenamento durável, além dos demais critérios em [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md).
+Envie uma chave ASCII aleatória de 1 a 128 caracteres no formato `[A-Za-z0-9._~-]+`, sem dados pessoais, credenciais ou informações financeiras. A comparação das chaves diferencia maiúsculas. A validação de corpo e a autorização continuam obrigatórias, inclusive no replay. A chave é guardada como digest SHA-256 exclusivo e não integra nenhuma representação JSON do pagamento. Em modo titular, `titular:chave` forma a entrada do digest, sem ambiguidades porque os dois componentes proíbem dois-pontos. Reutilizar a mesma chave em contas diferentes implica operações independentes. As criações são serializadas em uma única instância; não há garantia de replay entre processos ou reinícios com banco em memória. A chave não expira enquanto o registro existir. Antes de acessar pela internet são necessários identidade operacional, persistência durável, controles contra abuso e os demais critérios em [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md).
 
 A API recusa JSON com propriedades duplicadas (HTTP 400, erro genérico de corpo), antes de criar ou alterar qualquer registro. O valor é representado como BigDecimal. O resumo por moeda é uma soma de registros e inclui valores pendentes.
 
