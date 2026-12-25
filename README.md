@@ -21,7 +21,7 @@ flowchart TD
     HTTP("HTTP local<br/>Spring MVC")
     Access("Filtro de acesso e titular<br/>PaymentAccessFilter.java")
     JSON("Validação de JSON<br/>JacksonRequestConfiguration.java")
-    Controller("Consultas, criação idempotente e limite por titular<br/>PagamentoController.java")
+    Controller("Filtros escalares, criação idempotente e limite por titular<br/>PagamentoController.java")
     Repo("Consultas por titular e bloqueio<br/>PagamentoRepository.java")
     DB("Banco H2, PK interna e recibo opaco<br/>Pagamento.java")
     DTO("Resposta pública<br/>PagamentoResponse.java")
@@ -108,7 +108,7 @@ Por padrão, a aplicação inicia em `http://localhost:8080`.
 | `POST` | `/api/pagamentos` | Registra um pagamento com status inicial `PENDENTE` |
 | `PUT` | `/api/pagamentos/{id}/status` | Registra um desfecho demonstrativo com token de administração ou do próprio titular |
 
-O parâmetro opcional `status` aceita `PENDENTE`, `APROVADO`, `RECUSADO` ou `CANCELADO`, com letras maiúsculas. Um valor desconhecido retorna HTTP `400 Bad Request`. O filtro usa a consulta paginada no banco.
+O parâmetro opcional `status` aceita `PENDENTE`, `APROVADO`, `RECUSADO` ou `CANCELADO`, com letras maiúsculas. Um valor desconhecido retorna HTTP `400 Bad Request`. O filtro usa a consulta paginada no banco. Na listagem e no resumo por moeda, filtros escalares devem ser únicos e não vazios; valores repetidos (mesmo iguais) ou aliases com `[]` recebem HTTP 400. Os padrões de paginação e a ausência de restrição de status só se aplicam quando os parâmetros são omitidos.
 
 ### Exemplo de criação
 

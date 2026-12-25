@@ -56,10 +56,16 @@ public class PagamentoController {
     public ResponseEntity<List<PagamentoResponse>> listar(@RequestAttribute(PaymentAccessFilter.OWNER) String titular,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
-            @RequestParam(required = false) StatusPagamento status,
-            @RequestParam(required = false) String moeda) {
-        if (page < 0 || page > 100_000 || size < 1 || size > 50
+            @RequestParam(name = "status", required = false) String filtroStatus,
+            @RequestParam(required = false) String moeda, HttpServletRequest httpRequest) {
+        if (!filtrosUnicos(httpRequest, "page", "size", "status", "moeda") || page < 0 || page > 100_000 || size < 1 || size > 50
                 || (moeda != null && !moeda.matches("(?i)[a-z]{3}"))) {
+            return ResponseEntity.badRequest().build();
+        }
+        StatusPagamento status;
+        try {
+            status = filtroStatus == null ? null : StatusPagamento.valueOf(filtroStatus);
+        } catch (IllegalArgumentException error) {
             return ResponseEntity.badRequest().build();
         }
         PageRequest paging = PageRequest.of(page, size,
@@ -194,8 +200,8 @@ public class PagamentoController {
     @GetMapping("/resumo/moeda")
     public ResponseEntity<ResumoMoedaResponse> resumoPorMoeda(@RequestAttribute(PaymentAccessFilter.OWNER) String titular,
             @RequestParam(required = false) String moeda,
-            @RequestParam(name = "status", required = false) String filtroStatus) {
-        if (moeda == null || !moeda.matches("(?i)[a-z]{3}")) {
+            @RequestParam(name = "status", required = false) String filtroStatus, HttpServletRequest httpRequest) {
+        if (!filtrosUnicos(httpRequest, "moeda", "status") || moeda == null || !moeda.matches("(?i)[a-z]{3}")) {
             return ResponseEntity.badRequest().build();
         }
         String codigo = moeda.toUpperCase(Locale.ROOT);
@@ -211,6 +217,19 @@ public class PagamentoController {
         long quantidade = ((Number) totals[0]).longValue();
         BigDecimal valor = totals[1] == null ? BigDecimal.ZERO : (BigDecimal) totals[1];
         return ResponseEntity.ok(new ResumoMoedaResponse(codigo, quantidade, valor));
+    }
+
+    // Defaults apply only when a scalar filter is absent, not when supplied empty.
+    // Check servlet values before any query; MVC may coerce arrays to the first item.
+    private static boolean filtrosUnicos(HttpServletRequest request, String... nomes) {
+        for (String nome : nomes) {
+            String[] valores = request.getParameterValues(nome);
+            if (request.getParameterValues(nome + "[]") != null
+                    || (valores != null && (valores.length != 1 || valores[0].isBlank()))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @GetMapping("/status")

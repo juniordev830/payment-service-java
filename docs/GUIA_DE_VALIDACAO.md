@@ -16,7 +16,7 @@ Registrar o resultado dos testes no PR e conferir se a execução do GitHub Acti
 
 ## Revisão de casos críticos
 
-Conferir validação de valores e moedas, filtro por status, concorrência, rejeição de acesso sem token e impossibilidade de usar token de leitura para escrita. No modo titular verificar IDs opacos distintos, ausência de PK interna na resposta, isolamento de consultas/atualizações/resumos, replay por titular, auditoria sem segredos nem status fictício em falhas propagadas. Verificar limite por titular e modo compartilhado, admissões concorrentes, 507 sem gravação quando cheio, replay/conflict mesmo no limite, leitura e desfecho preservados. O smoke do JAR valida os dois modos em H2 descartável com capacidade reduzida a um registro.
+Conferir validação de valores e moedas, filtro por status (vazios, duplicados, parâmetros codificados equivalentes e aliases com `[]` devem falhar sem ampliar a consulta), concorrência, rejeição de acesso sem token e impossibilidade de usar token de leitura para escrita. No modo titular verificar IDs opacos distintos, ausência de PK interna na resposta, isolamento de consultas/atualizações/resumos, replay por titular, auditoria sem segredos nem status fictício em falhas propagadas. Verificar limite por titular e modo compartilhado, admissões concorrentes, 507 sem gravação quando cheio, replay/conflict mesmo no limite, leitura e desfecho preservados. O smoke do JAR valida os dois modos em H2 descartável com capacidade reduzida a um registro.
 
 ## Limites e próxima entrega
 
