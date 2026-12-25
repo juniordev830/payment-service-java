@@ -139,6 +139,13 @@ def smoke_mode(jar, *, launch=None, owner_mode=False):
                     verify_owner_flow(request, read, admin, payload, key)
                 else:
                     verify_shared_flow(request, read, admin, payload, key)
+                # Explicit malformed or ambiguous filters must not silently broaden results.
+                for path in ('?status=', '?page=', '?size=', '?status=PENDENTE&status=APROVADO',
+                             '?page=0&%70age=1', '?size=1&size=1', '?status%5B%5D=PENDENTE',
+                             '/resumo/moeda?moeda=BRL&status=',
+                             '/resumo/moeda?moeda=BRL&moeda=BRL'):
+                    assert request(path, read)[0] == 400, path
+                assert request('?status=APROVADO&page=0&size=1', read)[0] == 200
                 # Single-record aggregate, sequential loopback calls; not a production load test.
                 for _ in range(3):
                     assert request('/resumo', read)[0] == 200

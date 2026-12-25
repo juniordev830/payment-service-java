@@ -92,4 +92,38 @@ class PagamentoStatusFilterTests {
         mockMvc.perform(get("/api/pagamentos").header("Authorization", token).param("moeda", ""))
                 .andExpect(status().isBadRequest());
     }
+    @Test
+    void rejeitaStatusVazioSemAmpliarConsulta() throws Exception {
+        repository.saveAndFlush(new Pagamento(new BigDecimal("10.00"), "BRL"));
+        var token = "Bearer ci-read-token-0123456789abcdef0123456789";
+        var path = "/api/pagamentos";
+        mockMvc.perform(get(path).header("Authorization", token).param("status", ""))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get(path).header("Authorization", token).param("status", " PENDENTE "))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get(path).header("Authorization", token).param("status[]", "PENDENTE"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get(path).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void rejeitaPaginacaoExplicitamenteVazia() throws Exception {
+        var token = "Bearer ci-read-token-0123456789abcdef0123456789";
+        for (String nome : new String[]{"page", "size"}) {
+            mockMvc.perform(get("/api/pagamentos").header("Authorization", token).param(nome, ""))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void rejeitaFiltrosRepetidosInclusiveValoresIguais() throws Exception {
+        var token = "Bearer ci-read-token-0123456789abcdef0123456789";
+        for (String[] filtro : new String[][]{
+                {"status", "PENDENTE", "RECUSADO"}, {"status", "PENDENTE", "PENDENTE"},
+                {"page", "0", "1"}, {"size", "1", "2"}, {"moeda", "BRL", "USD"}}) {
+            mockMvc.perform(get("/api/pagamentos").header("Authorization", token).param(filtro[0], filtro[1], filtro[2]))
+                    .andExpect(status().isBadRequest());
+        }
+    }
 }

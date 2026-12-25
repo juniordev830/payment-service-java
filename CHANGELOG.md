@@ -2,6 +2,8 @@
 
 ## 0.2.0
 
+- Listagem e resumo rejeitam filtros escalares vazios, repetidos e aliases de array; paginação padrão apenas na omissão.
+
 - Candidato local: limite configurável por titular ou catálogo compartilhado (até 10.000), HTTP 507 para novas entradas quando cheio, sem remover registros; replay e conflito permanecem anteriores à verificação de capacidade.
 
 - Modo local opcional por titular: separação de registros, consultas, resumos e idempotência; preservado o modo compartilhado original.

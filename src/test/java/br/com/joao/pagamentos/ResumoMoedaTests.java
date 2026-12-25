@@ -75,4 +75,17 @@ class ResumoMoedaTests {
                         .param("moeda", "BRL"))
                 .andExpect(status().isUnauthorized());
     }
+    @Test
+    void rejeitaFiltrosRepetidosInclusiveValoresIguais() throws Exception {
+        for (String[] values : new String[][]{{"BRL", "BRL"}, {"BRL", "USD"}}) {
+            mvc.perform(get("/api/pagamentos/resumo/moeda")
+                            .header("Authorization", READ).param("moeda", values))
+                    .andExpect(status().isBadRequest());
+        }
+        for (String[] values : new String[][]{{"PENDENTE", "PENDENTE"}, {"PENDENTE", "RECUSADO"}}) {
+            mvc.perform(get("/api/pagamentos/resumo/moeda").header("Authorization", READ)
+                            .param("moeda", "BRL").param("status", values))
+                    .andExpect(status().isBadRequest());
+        }
+    }
 }
