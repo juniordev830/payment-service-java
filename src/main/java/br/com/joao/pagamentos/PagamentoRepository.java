@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
+    long countByTitular(String titular);
     Page<Pagamento> findByTitular(String titular, Pageable pageable);
     // Shared demo preserves its original IDs. Owner mode only accepts opaque receipts.
     String CONSULTA_IDENTIFICADOR = "select p from Pagamento p where p.titular = :titular and "

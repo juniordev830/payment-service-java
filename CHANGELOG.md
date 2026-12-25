@@ -2,6 +2,8 @@
 
 ## 0.2.0
 
+- Candidato local: limite configurável por titular ou catálogo compartilhado (até 10.000), HTTP 507 para novas entradas quando cheio, sem remover registros; replay e conflito permanecem anteriores à verificação de capacidade.
+
 - Modo local opcional por titular: separação de registros, consultas, resumos e idempotência; preservado o modo compartilhado original.
 - Recibos opacos numéricos no modo por titular, sem expor a sequência interna compartilhada; DTO explícito, consultas filtradas e regressões HTTP reais de concorrência/acesso cruzado.
 - Auditoria local diferencia o status observado de falhas propagadas; smoke do JAR valida os dois modos separadamente com dados fictícios e ausência de segredos nos logs.

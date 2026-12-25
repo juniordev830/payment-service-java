@@ -115,7 +115,8 @@ def smoke_mode(jar, *, launch=None, owner_mode=False):
             command = launch or ['java', '-jar', str(jar.resolve())]
             child = subprocess.Popen([*command, '--server.address=127.0.0.1',
                                       f'--server.port={port}', '--spring.datasource.url=jdbc:h2:mem:fixture',
-                                      '--spring.h2.console.enabled=false'], cwd=directory, env=env,
+                                      '--spring.h2.console.enabled=false',
+                                      '--payment.demo.max-records-per-owner=1'], cwd=directory, env=env,
                                      stdout=log, stderr=subprocess.STDOUT)
             try:
                 for _ in range(100):
@@ -171,6 +172,8 @@ def verify_shared_flow(request, read, admin, payload, key):
     status, created = request('', admin, 'POST', payload, key)
     assert status == 201 and created['status'] == 'PENDENTE'
     assert request('', admin, 'POST', payload, key) == (200, created)
+    assert request('', admin, 'POST', payload)[0] == 507
+    assert request('', admin, 'POST', payload, 'fixture-over-limit')[0] == 507
     assert request('', admin, 'POST', dict(payload, valor=13), key)[0] == 409
     assert request('/resumo', read)[1]['total'] == 1
     identity = '/' + str(created['id'])
@@ -179,7 +182,7 @@ def verify_shared_flow(request, read, admin, payload, key):
     assert status == 200 and changed['status'] == 'APROVADO'
     assert request('', admin, 'POST', payload, key) == (200, changed)
     assert request('/resumo', read)[1]['total'] == 1
-    print('Local launch: authorization, creation, replay, conflict, transition and total verified on loopback.')
+    print('Local launch: authorization, capacity, replay, conflict, transition and total verified on loopback.')
 
 
 def verify_owner_flow(request, a, b, payload, key):
@@ -198,6 +201,8 @@ def verify_owner_flow(request, a, b, payload, key):
     assert request(other_path, a)[0] == 404
     assert request(first_path + '/status', b, 'PUT', {'status': 'CANCELADO'})[0] == 404
     assert request('', a, 'POST', payload, key) == (200, first)
+    assert request('', a, 'POST', payload)[0] == 507
+    assert request('', b, 'POST', payload, 'fixture-over-limit')[0] == 507
     assert request('', b, 'POST', payload, key) == (200, other)
     assert request('', a, 'POST', dict(payload, valor=13), key)[0] == 409
     status, changed = request(first_path + '/status', a, 'PUT', {'status': 'APROVADO'})
@@ -208,7 +213,7 @@ def verify_owner_flow(request, a, b, payload, key):
     assert request('/resumo', a)[1]['total'] == 1
     assert request('/resumo', b)[1]['total'] == 1
     assert request('/resumo/moeda?moeda=BRL&status=APROVADO', b)[1]['quantidade'] == 0
-    print('Local owner launch: opaque receipts, isolated reads/writes/summaries and per-owner replay verified on loopback.')
+    print('Local owner launch: opaque receipts, isolated reads/writes/summaries, per-owner capacity and replay verified on loopback.')
 
 
 if __name__ == '__main__':
