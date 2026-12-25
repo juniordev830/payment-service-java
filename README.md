@@ -8,9 +8,9 @@ Microsserviço demonstrativo para estudo de desenvolvimento backend com Java e S
 
 ## Limites de segurança e acesso
 
-A API exige tokens de serviço distintos para leitura e administração; veja [configuração de acesso](#acesso-aos-pagamentos). Apenas `GET /api/pagamentos/status` é público. O filtro exige autenticação por padrão em todas as demais requisições, inclusive rotas desconhecidas e variações de URL, evitando depender da interpretação do caminho bruto como fronteira de segurança. Ele também funciona quando a aplicação utiliza um context path.
+No modo compartilhado de demonstração, a API exige tokens de serviço distintos para leitura e administração; veja [configuração de acesso](#acesso-aos-pagamentos). Apenas `GET /api/pagamentos/status` é público. O filtro exige autenticação por padrão em todas as demais requisições, inclusive rotas desconhecidas e variações de URL, evitando depender da interpretação do caminho bruto como fronteira de segurança. Ele também funciona quando a aplicação utiliza um context path.
 
-A listagem é paginada (padrão: 20; máximo: 50 registros). Os tokens não representam usuários e não isolam pagamentos por proprietário: qualquer portador de um token de leitura ou administração pode consultar todos os registros demonstrativos. O servidor embutido inicia em `127.0.0.1` por padrão e recusa escutar fora do loopback. O módulo do console web H2 não é incluído no pacote, mas o banco H2 permanece disponível. Não encaminhe esse serviço por um proxy público: a restrição de bind não impede um proxy local de expor a API. Antes de qualquer exposição remota, faltam identidade por usuário, autorização por recurso, auditoria, TLS e configuração de produção.
+A listagem é paginada (padrão: 20; máximo: 50 registros). Neste modo compartilhado, os tokens não representam usuários e não isolam pagamentos por proprietário: qualquer portador de um token de leitura ou administração pode consultar todos os registros demonstrativos. O servidor embutido inicia em `127.0.0.1` por padrão e recusa escutar fora do loopback. O módulo do console web H2 não é incluído no pacote, mas o banco H2 permanece disponível. Não encaminhe esse serviço por um proxy público: a restrição de bind não impede um proxy local de expor a API. Antes de qualquer exposição remota, faltam identidade por usuário, autorização por recurso, auditoria, TLS e configuração de produção.
 
 ## Mapa de arquitetura
 
@@ -162,7 +162,7 @@ A suíte JUnit 5 executa testes com Spring Boot, MockMvc e repositório JPA, inc
 - Adicionar autenticação por usuário e regras de acesso aos pagamentos antes de qualquer implantação remota.
 - Expandir a padronização das respostas de erro (a validação e JSON malformado já possuem erros estruturados; recurso não encontrado retorna 404).
 - Evoluir a idempotência local para chaves vinculadas à identidade em persistência durável, validando múltiplas instâncias e recuperação após falhas.
-- Evoluir os tokens de serviço para identidades individuais, autorização por proprietário e trilha de auditoria.
+- Homologar um provedor de identidade e a operação de produção antes de permitir acesso externo.
 - Migrar de H2 para PostgreSQL em um ambiente de implantação.
 - Integrar um provedor de pagamentos em ambiente sandbox, sem armazenar dados sensíveis de cartão.
 
@@ -212,3 +212,11 @@ Como você preservaria os valores monetários ao adicionar uma nova moeda? O [gu
 ## Candidato de distribuição local v0.1.1
 
 Confira [construção reproduzível, execução do JAR, inventário de avisos e rollback](docs/DISTRIBUICAO_LOCAL.md) e [histórico](CHANGELOG.md). O pacote continua demonstrativo e não move dinheiro; os direitos dos componentes e a segurança operacional devem ser avaliados antes de distribuição comercial.
+
+### Acesso individual no ambiente local
+
+Para uma sessão de demonstração com contas separadas, remova PAYMENT_READ_TOKEN e PAYMENT_ADMIN_TOKEN do ambiente e defina PAYMENT_OWNER_TOKENS como uma lista de pares `identificador:hash` separados por vírgulas. Use identificadores estáveis, opacos e exclusivos de até 48 caracteres minúsculos, números, hífen ou sublinhado. Para cada conta, gere um token aleatório com `openssl rand -hex 32` e calcule o SHA-256 dos caracteres do token sem quebra de linha. Configure só o digest hexadecimal em letras minúsculas no servidor. O cliente envia o token original via Bearer. A mistura dos dois modos é rejeitada.
+
+A conta pode registrar e atualizar somente seus próprios pagamentos fictícios. Listas, totais, chaves de idempotência e consultas por ID são isolados. O servidor registra identificador da conta e status HTTP, sem dados financeiros ou tokens. Para revogar ou rotacionar uma credencial, remova ou substitua seu digest e reinicie o serviço. Nunca atribua um identificador antigo a outra pessoa. O H2 de demonstração é volátil. Não conecte esta versão a um banco persistente anterior sem migração explícita.
+
+O acesso continua restrito ao loopback. Nenhum proxy, cofre de segredos ou provedor externo foi homologado.

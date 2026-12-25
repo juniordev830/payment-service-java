@@ -26,9 +26,35 @@ public final class PaymentAccessFilter extends OncePerRequestFilter {
     private final byte[] readToken;
     private final byte[] adminToken;
 
+    static final String OWNER = "br.com.joao.pagamentos.PaymentAccessFilter.owner";
+    private final java.util.Map<String, byte[]> owners = new java.util.HashMap<>();
+
+    PaymentAccessFilter(String read, String admin) {
+        this(read, admin, "");
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     public PaymentAccessFilter(
             @Value("${PAYMENT_READ_TOKEN:}") String readToken,
-            @Value("${PAYMENT_ADMIN_TOKEN:}") String adminToken) {
+            @Value("${PAYMENT_ADMIN_TOKEN:}") String adminToken,
+            @Value("${PAYMENT_OWNER_TOKENS:}") String accounts) {
+        if (!accounts.isEmpty()) {
+            if (!readToken.isEmpty() || !adminToken.isEmpty()) {
+                throw new IllegalArgumentException("Choose a single payment authentication mode");
+            }
+            for (String entry : accounts.split(",", -1)) {
+                String[] pair = entry.split(":", 2);
+                if (pair.length != 2 || !pair[0].matches("[a-z0-9_-]{1,48}") ||
+                        !pair[1].matches("[0-9a-f]{64}") || owners.containsKey(pair[0])) {
+                    throw new IllegalArgumentException("Invalid payment owner configuration");
+                }
+                byte[] digest = java.util.HexFormat.of().parseHex(pair[1]);
+                if (owners.values().stream().anyMatch(value -> MessageDigest.isEqual(value, digest))) {
+                    throw new IllegalArgumentException("A credential must identify exactly one owner");
+                }
+                owners.put(pair[0], digest);
+            }
+        }
         this.readToken = readToken.getBytes(StandardCharsets.UTF_8);
         this.adminToken = adminToken.getBytes(StandardCharsets.UTF_8);
         this.configured = validConfiguredToken(readToken) && validConfiguredToken(adminToken)
@@ -52,7 +78,7 @@ public final class PaymentAccessFilter extends OncePerRequestFilter {
         }
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
-        if (!configured) {
+        if (!configured && owners.isEmpty()) {
             response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Payment tokens are not configured");
             return;
         }
@@ -65,6 +91,32 @@ public final class PaymentAccessFilter extends OncePerRequestFilter {
                 ? BEARER.matcher(authorization) : null;
         byte[] supplied = credential != null && credential.matches()
                 ? credential.group(1).getBytes(StandardCharsets.UTF_8) : new byte[0];
+        if (!owners.isEmpty()) {
+            String owner = null;
+            if (supplied.length >= 32) {
+                byte[] digest;
+                try {
+                    digest = MessageDigest.getInstance("SHA-256").digest(supplied);
+                } catch (java.security.NoSuchAlgorithmException ex) {
+                    throw new ServletException(ex);
+                }
+                for (var account : owners.entrySet()) {
+                    if (MessageDigest.isEqual(account.getValue(), digest)) owner = account.getKey();
+                }
+            }
+            if (owner == null) {
+                response.setHeader("WWW-Authenticate", "Bearer");
+                response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
+                return;
+            }
+            request.setAttribute(OWNER, owner);
+            try {
+                chain.doFilter(request, response);
+            } finally {
+                AUTHORIZATION_AUDIT.info("event=payment_owner_access actor={} status={}", owner, response.getStatus());
+            }
+            return;
+        }
         boolean admin = MessageDigest.isEqual(supplied, adminToken);
         boolean reader = MessageDigest.isEqual(supplied, readToken);
         if (!admin && !reader) {
@@ -81,6 +133,7 @@ public final class PaymentAccessFilter extends OncePerRequestFilter {
             }
             AUTHORIZATION_AUDIT.info("event=payment_access_decision outcome=granted credential=admin operation=non_read");
         }
+        request.setAttribute(OWNER, Pagamento.DEMO);
         chain.doFilter(request, response);
     }
 }

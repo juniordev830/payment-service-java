@@ -11,29 +11,31 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
-    Page<Pagamento> findByStatus(StatusPagamento status, Pageable pageable);
-    Page<Pagamento> findByMoeda(String moeda, Pageable pageable);
-    Page<Pagamento> findByMoedaAndStatus(String moeda, StatusPagamento status, Pageable pageable);
+    Page<Pagamento> findByTitular(String titular, Pageable pageable);
+    Optional<Pagamento> findByIdAndTitular(Long id, String titular);
+    Page<Pagamento> findByStatusAndTitular(StatusPagamento status, String titular, Pageable pageable);
+    Page<Pagamento> findByMoedaAndTitular(String moeda, String titular, Pageable pageable);
+    Page<Pagamento> findByMoedaAndStatusAndTitular(String moeda, StatusPagamento status, String titular, Pageable pageable);
 
-    Optional<Pagamento> findByChaveCriacao(String chaveCriacao);
+    Optional<Pagamento> findByChaveCriacaoAndTitular(String chaveCriacao, String titular);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select p from Pagamento p where p.id = :id")
-    Optional<Pagamento> buscarParaAtualizar(@Param("id") Long id);
+    @Query("select p from Pagamento p where p.id = :id and p.titular = :titular")
+    Optional<Pagamento> buscarParaAtualizar(@Param("titular") String titular, @Param("id") Long id);
 
     interface ContagemStatus {
         StatusPagamento getStatus();
         long getQuantidade();
     }
 
-    @Query("select p.status as status, count(p) as quantidade from Pagamento p group by p.status")
-    List<ContagemStatus> contarAgrupadoPorStatus();
+    @Query("select p.status as status, count(p) as quantidade from Pagamento p where p.titular = :titular group by p.status")
+    List<ContagemStatus> contarAgrupadoPorStatus(@Param("titular") String titular);
 
     /** One aggregate query, so count and sum refer to the same database snapshot. */
-    @Query("select count(p), sum(p.valor) from Pagamento p where p.moeda = :moeda")
-    List<Object[]> summarizeRegisteredByCurrency(@Param("moeda") String moeda);
+    @Query("select count(p), sum(p.valor) from Pagamento p where p.titular = :titular and p.moeda = :moeda")
+    List<Object[]> summarizeRegisteredByCurrency(@Param("titular") String titular, @Param("moeda") String moeda);
 
-    @Query("select count(p), sum(p.valor) from Pagamento p where p.moeda = :moeda and p.status = :status")
-    List<Object[]> summarizeRegisteredByCurrencyAndStatus(
+    @Query("select count(p), sum(p.valor) from Pagamento p where p.titular = :titular and p.moeda = :moeda and p.status = :status")
+    List<Object[]> summarizeRegisteredByCurrencyAndStatus(@Param("titular") String titular,
             @Param("moeda") String moeda, @Param("status") StatusPagamento status);
 }
