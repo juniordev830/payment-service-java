@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import socket
+import statistics
 import subprocess
 import tempfile
 import time
@@ -72,13 +73,24 @@ def verify_snakeyaml_version(runtime):
 
 
 def smoke(jar, *, launch=None):
+    # Exercise both mutually exclusive configurations in separate processes/databases.
+    for owner_mode in (False, True):
+        smoke_mode(jar, launch=launch, owner_mode=owner_mode)
+
+
+def smoke_mode(jar, *, launch=None, owner_mode=False):
     with tempfile.TemporaryDirectory() as directory:
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
-        tokens = {key: secrets.token_hex(32) for key in ('PAYMENT_READ_TOKEN', 'PAYMENT_ADMIN_TOKEN')}
+        names = ('fixture_a', 'fixture_b') if owner_mode else ('PAYMENT_READ_TOKEN', 'PAYMENT_ADMIN_TOKEN')
+        tokens = {key: secrets.token_hex(32) for key in names}
         env = {key: os.environ[key] for key in ('PATH', 'JAVA_HOME', 'LANG', 'LC_ALL', 'SystemRoot') if key in os.environ}
-        env.update(tokens)
+        if owner_mode:
+            env['PAYMENT_OWNER_TOKENS'] = ','.join(f'{name}:{digest(token.encode("ascii"))}'
+                                                   for name, token in tokens.items())
+        else:
+            env.update(tokens)
         base = f'http://127.0.0.1:{port}/api/pagamentos'
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -120,21 +132,23 @@ def smoke(jar, *, launch=None):
                 assert child.poll() is None
                 assert request()[0] == 401
                 payload = {'valor': 12.34, 'moeda': 'brl'}
-                read, admin = 'PAYMENT_READ_TOKEN', 'PAYMENT_ADMIN_TOKEN'
+                read, admin = names
                 key = 'synthetic-operation'
-                assert request('', read, 'POST', payload, key)[0] == 403
-                status, created = request('', admin, 'POST', payload, key)
-                assert status == 201 and created['status'] == 'PENDENTE'
-                assert request('', admin, 'POST', payload, key) == (200, created)
-                assert request('', admin, 'POST', dict(payload, valor=13), key)[0] == 409
-                assert request('/resumo', read)[1]['total'] == 1
-                identity = '/' + str(created['id'])
-                assert request(identity, read)[1] == created
-                status, changed = request(identity + '/status', admin, 'PUT', {'status': 'APROVADO'})
-                assert status == 200 and changed['status'] == 'APROVADO'
-                assert request('', admin, 'POST', payload, key) == (200, changed)
-                assert request('/resumo', read)[1]['total'] == 1
-                print('Local launch: authorization, creation, replay, conflict, transition and total verified on loopback.')
+                if owner_mode:
+                    verify_owner_flow(request, read, admin, payload, key)
+                else:
+                    verify_shared_flow(request, read, admin, payload, key)
+                # Single-record aggregate, sequential loopback calls; not a production load test.
+                for _ in range(3):
+                    assert request('/resumo', read)[0] == 200
+                durations = []
+                for _ in range(20):
+                    started = time.perf_counter()
+                    assert request('/resumo', read)[0] == 200
+                    durations.append((time.perf_counter() - started) * 1000)
+                mode = 'owner' if owner_mode else 'shared'
+                print(f'Loopback {mode} /resumo, 20 sequential calls: median={statistics.median(durations):.3f} ms '
+                      f'p95={sorted(durations)[18]:.3f} ms max={max(durations):.3f} ms')
             finally:
                 child.terminate()
                 try:
@@ -142,6 +156,59 @@ def smoke(jar, *, launch=None):
                 except subprocess.TimeoutExpired:
                     child.kill()
                     child.wait()
+
+            # No credentials, digests or idempotency keys should appear in process logs.
+            log.seek(0)
+            output = log.read()
+            assert b'synthetic-operation' not in output
+            for token in tokens.values():
+                assert token.encode('ascii') not in output
+                assert digest(token.encode('ascii')).encode('ascii') not in output
+
+
+def verify_shared_flow(request, read, admin, payload, key):
+    assert request('', read, 'POST', payload, key)[0] == 403
+    status, created = request('', admin, 'POST', payload, key)
+    assert status == 201 and created['status'] == 'PENDENTE'
+    assert request('', admin, 'POST', payload, key) == (200, created)
+    assert request('', admin, 'POST', dict(payload, valor=13), key)[0] == 409
+    assert request('/resumo', read)[1]['total'] == 1
+    identity = '/' + str(created['id'])
+    assert request(identity, read)[1] == created
+    status, changed = request(identity + '/status', admin, 'PUT', {'status': 'APROVADO'})
+    assert status == 200 and changed['status'] == 'APROVADO'
+    assert request('', admin, 'POST', payload, key) == (200, changed)
+    assert request('/resumo', read)[1]['total'] == 1
+    print('Local launch: authorization, creation, replay, conflict, transition and total verified on loopback.')
+
+
+def verify_owner_flow(request, a, b, payload, key):
+    status, first = request('', a, 'POST', payload, key)
+    assert status == 201
+    status, other = request('', b, 'POST', payload, key)
+    assert status == 201
+    for record in (first, other):
+        assert set(record) == {'id', 'valor', 'moeda', 'status', 'criadoEm'}
+        assert (1 << 52) <= record['id'] < (1 << 53)
+    assert first['id'] != other['id']
+    first_path, other_path = '/' + str(first['id']), '/' + str(other['id'])
+    assert request(first_path, a) == (200, first)
+    assert request(other_path, b) == (200, other)
+    assert request(first_path, b)[0] == 404
+    assert request(other_path, a)[0] == 404
+    assert request(first_path + '/status', b, 'PUT', {'status': 'CANCELADO'})[0] == 404
+    assert request('', a, 'POST', payload, key) == (200, first)
+    assert request('', b, 'POST', payload, key) == (200, other)
+    assert request('', a, 'POST', dict(payload, valor=13), key)[0] == 409
+    status, changed = request(first_path + '/status', a, 'PUT', {'status': 'APROVADO'})
+    assert status == 200 and changed['id'] == first['id'] and changed['status'] == 'APROVADO'
+    assert request('', a, 'POST', payload, key) == (200, changed)
+    assert request('?moeda=BRL&status=APROVADO&size=1', a) == (200, [changed])
+    assert request('?moeda=BRL&status=APROVADO&size=1', b) == (200, [])
+    assert request('/resumo', a)[1]['total'] == 1
+    assert request('/resumo', b)[1]['total'] == 1
+    assert request('/resumo/moeda?moeda=BRL&status=APROVADO', b)[1]['quantidade'] == 0
+    print('Local owner launch: opaque receipts, isolated reads/writes/summaries and per-owner replay verified on loopback.')
 
 
 if __name__ == '__main__':

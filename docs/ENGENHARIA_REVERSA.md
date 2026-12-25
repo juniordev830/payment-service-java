@@ -2,11 +2,11 @@
 
 ## Objetivo e fluxo
 
-Registro e consulta de pagamentos de demonstração. Siga o DTO de criação até o controlador, o repositório e a entidade Pagamento. A configuração do Spring e o pom.xml documentam a camada de persistência.
+Registro e consulta de pagamentos de demonstração. Siga o filtro de acesso e o atributo de titular até o DTO de criação, controlador, repositório, entidade Pagamento e DTO de resposta. No modo por titular, o identificador público não é a PK interna. A configuração do Spring e o pom.xml documentam a camada de persistência.
 
 **Tecnologias identificadas** · Java.
 
-**Revisão de referência** · `85f024effa66`.
+**Escopo de referência** · candidato local 0.2.0.
 
 ## Mapa do código
 
@@ -17,6 +17,7 @@ Registro e consulta de pagamentos de demonstração. Siga o DTO de criação at�
 | [src/main/java/br/com/joao/pagamentos/MicrosservicoPagamentosApplication.java](../src/main/java/br/com/joao/pagamentos/MicrosservicoPagamentosApplication.java) | Implementação | `MicrosservicoPagamentosApplication`, `main` |
 | [src/main/java/br/com/joao/pagamentos/Pagamento.java](../src/main/java/br/com/joao/pagamentos/Pagamento.java) | Implementação | `Pagamento`, `prepararPersistencia`, `getId`, `getValor`, `getMoeda`, `getStatus`, `getCriadoEm` |
 | [src/main/java/br/com/joao/pagamentos/PagamentoController.java](../src/main/java/br/com/joao/pagamentos/PagamentoController.java) | Implementação | `PagamentoController`, `StatusRequest`, `listar`, `buscarPorId`, `criar`, `registrarStatus`, `resumo`, `resumoPorMoeda`, `status` |
+| [src/main/java/br/com/joao/pagamentos/PagamentoResponse.java](../src/main/java/br/com/joao/pagamentos/PagamentoResponse.java) | Representação pública; não serializa titular, digest ou PK no modo por titular | `PagamentoResponse`, `de` |
 | [src/main/java/br/com/joao/pagamentos/PagamentoRepository.java](../src/main/java/br/com/joao/pagamentos/PagamentoRepository.java) | Implementação | `PagamentoRepository` |
 | [src/main/java/br/com/joao/pagamentos/PaymentAccessFilter.java](../src/main/java/br/com/joao/pagamentos/PaymentAccessFilter.java) | Implementação | `PaymentAccessFilter`, `doFilterInternal` |
 | [src/main/java/br/com/joao/pagamentos/ResumoMoedaResponse.java](../src/main/java/br/com/joao/pagamentos/ResumoMoedaResponse.java) | Implementação | `ResumoMoedaResponse` |
@@ -42,7 +43,7 @@ Como você preservaria os valores monetários ao adicionar uma nova moeda?
 
 ## Testes versionados
 
-Arquivos para começar a leitura dos cenários de teste: [src/test/java/br/com/joao/pagamentos/DesfechoPagamentoTests.java](../src/test/java/br/com/joao/pagamentos/DesfechoPagamentoTests.java), [src/test/java/br/com/joao/pagamentos/MicrosservicoPagamentosApplicationTests.java](../src/test/java/br/com/joao/pagamentos/MicrosservicoPagamentosApplicationTests.java), [src/test/java/br/com/joao/pagamentos/PagamentoStatusFilterTests.java](../src/test/java/br/com/joao/pagamentos/PagamentoStatusFilterTests.java), [src/test/java/br/com/joao/pagamentos/PaymentAccessFilterTests.java](../src/test/java/br/com/joao/pagamentos/PaymentAccessFilterTests.java), [src/test/java/br/com/joao/pagamentos/PaymentAccessRouteTests.java](../src/test/java/br/com/joao/pagamentos/PaymentAccessRouteTests.java), [src/test/java/br/com/joao/pagamentos/ResumoMoedaTests.java](../src/test/java/br/com/joao/pagamentos/ResumoMoedaTests.java).
+Arquivos para começar a leitura dos cenários de teste: [OwnerPrivacyHttpTests.java](../src/test/java/br/com/joao/pagamentos/OwnerPrivacyHttpTests.java), [OwnerIsolationTests.java](../src/test/java/br/com/joao/pagamentos/OwnerIsolationTests.java), [src/test/java/br/com/joao/pagamentos/DesfechoPagamentoTests.java](../src/test/java/br/com/joao/pagamentos/DesfechoPagamentoTests.java), [src/test/java/br/com/joao/pagamentos/MicrosservicoPagamentosApplicationTests.java](../src/test/java/br/com/joao/pagamentos/MicrosservicoPagamentosApplicationTests.java), [src/test/java/br/com/joao/pagamentos/PagamentoStatusFilterTests.java](../src/test/java/br/com/joao/pagamentos/PagamentoStatusFilterTests.java), [src/test/java/br/com/joao/pagamentos/PaymentAccessFilterTests.java](../src/test/java/br/com/joao/pagamentos/PaymentAccessFilterTests.java), [src/test/java/br/com/joao/pagamentos/PaymentAccessRouteTests.java](../src/test/java/br/com/joao/pagamentos/PaymentAccessRouteTests.java), [src/test/java/br/com/joao/pagamentos/ResumoMoedaTests.java](../src/test/java/br/com/joao/pagamentos/ResumoMoedaTests.java).
 
 Os comandos e versões de runtime usados no CI ficam em [.github/workflows/ci.yml](../.github/workflows/ci.yml).
 

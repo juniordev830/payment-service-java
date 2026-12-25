@@ -1,4 +1,4 @@
-# Candidato de distribuição local 0.1.1
+# Candidato de distribuição local 0.2.0
 
 Este é um simulador educacional de registros e decisões de pagamento, sem
 processamento bancário, integração de adquirentes, dados reais ou publicação
@@ -12,14 +12,14 @@ Com Java 17, Python 3 e acesso ao Maven na primeira compilação:
 bash ./mvnw --batch-mode test
 python3 -m unittest discover -s tests -v
 bash ./mvnw --batch-mode clean package -DskipTests
-python3 scripts/distribution.py target/microsservico-pagamentos-0.1.1.jar --smoke
+python3 scripts/distribution.py target/microsservico-pagamentos-0.2.0.jar --smoke
 ```
 
 O CI compila o mesmo código duas vezes com timestamp fixo e compara os JARs;
 a reproducibilidade é definida dentro da mesma versão de JDK, Maven e
 dependências. O teste inicia o executável em diretório temporário, usa
-tokens gerados somente para o teste e dados fictícios, não consulta redes
-externas e finaliza o processo. O relatório JSON inventaria os JARs realmente
+tokens gerados somente para o teste e dados fictícios, inicia separadamente os modos compartilhado e por titular, valida isolamento, recibos opacos, replay e não exposição de credenciais/digests/chaves nos logs, não consulta redes
+externas e finaliza o processo. Após três aquecimentos, mede 20 chamadas HTTP sequenciais do resumo de um registro em cada modo (mediana, p95 e máximo): não é teste de carga nem prova de desempenho de produção. O relatório JSON inventaria os JARs realmente
 incorporados, hashes e caminhos de avisos encontrados dentro deles. A licença
 MIT do código é incluída no pacote. Componentes sem licença incorporada são
 explicitamente listados: consulte os termos oficiais das versões indicadas
@@ -29,10 +29,10 @@ vulnerabilidades; nenhuma venda ou distribuição externa foi autorizada.
 ## Executar
 
 Defina tokens de leitura e administração distintos, fortes e temporários
-em terminal privado (veja README). Inicie:
+ou configure contas de demonstração separadas (veja README). Inicie:
 
 ```sh
-java -jar target/microsservico-pagamentos-0.1.1.jar
+java -jar target/microsservico-pagamentos-0.2.0.jar
 ```
 
 O endereço padrão é http://127.0.0.1:8080. O servidor rejeita endereço
@@ -44,7 +44,7 @@ informações financeiras reais e mantenha os tokens fora dos logs e arquivos.
 Ctrl+C encerra o processo. O H2 padrão é em memória: registros e chaves
 de idempotência são descartados inclusive em reinícios e troca de versão.
 Guarde apenas o JAR anterior e o hash de origem; não tente copiar ou
-restaurar bancos reais. Para rollback, pare o processo e inicie o JAR
+restaurar bancos reais. A nova versão não migra um banco persistente anterior nem mantém os IDs internos usados por titulares em versões anteriores. Para rollback, pare o processo e inicie o JAR
 anterior verificado com novos tokens. Não há recuperação de pagamentos
 porque não há pagamentos reais. Consulte PRODUCTION_READINESS.md para
 limites de armazenamento, identidade, privacidade, TLS e operação.

@@ -25,7 +25,7 @@ jobs:
       - run: python3 -m unittest discover -s tests -v
       - name: Build reproducible executable and verify actual distribution
         run: |
-          jar=target/microsservico-pagamentos-0.1.1.jar
+          jar=target/microsservico-pagamentos-0.2.0.jar
           bash ./mvnw --batch-mode clean package -DskipTests
           cp "$jar" "$RUNNER_TEMP/payment-first.jar"
           bash ./mvnw --batch-mode clean package -DskipTests

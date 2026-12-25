@@ -8,9 +8,9 @@ Microsserviço demonstrativo para estudo de desenvolvimento backend com Java e S
 
 ## Limites de segurança e acesso
 
-No modo compartilhado de demonstração, a API exige tokens de serviço distintos para leitura e administração; veja [configuração de acesso](#acesso-aos-pagamentos). Apenas `GET /api/pagamentos/status` é público. O filtro exige autenticação por padrão em todas as demais requisições, inclusive rotas desconhecidas e variações de URL, evitando depender da interpretação do caminho bruto como fronteira de segurança. Ele também funciona quando a aplicação utiliza um context path.
+A API suporta dois modos locais de demonstração, mutuamente exclusivos: tokens compartilhados de leitura/administração ou [contas estáticas separadas](#acesso-individual-no-ambiente-local). Veja a [configuração de acesso](#acesso-aos-pagamentos). Apenas `GET /api/pagamentos/status` é público. O filtro exige autenticação por padrão em todas as demais requisições, inclusive rotas desconhecidas e variações de URL, evitando depender da interpretação do caminho bruto como fronteira de segurança. Ele também funciona quando a aplicação utiliza um context path.
 
-A listagem é paginada (padrão: 20; máximo: 50 registros). Neste modo compartilhado, os tokens não representam usuários e não isolam pagamentos por proprietário: qualquer portador de um token de leitura ou administração pode consultar todos os registros demonstrativos. O servidor embutido inicia em `127.0.0.1` por padrão e recusa escutar fora do loopback. O módulo do console web H2 não é incluído no pacote, mas o banco H2 permanece disponível. Não encaminhe esse serviço por um proxy público: a restrição de bind não impede um proxy local de expor a API. Antes de qualquer exposição remota, faltam identidade por usuário, autorização por recurso, auditoria, TLS e configuração de produção.
+A listagem é paginada (padrão: 20; máximo: 50 registros). No modo compartilhado, os tokens não representam usuários e não isolam pagamentos por proprietário: qualquer portador de um token de leitura ou administração pode consultar todos os registros demonstrativos. O modo por titular filtra todas as consultas e gravações pela conta autenticada. IDs públicos aleatórios e estáveis durante a sessão evitam revelar a sequência global do banco. O servidor embutido inicia em `127.0.0.1` por padrão e recusa escutar fora do loopback. O módulo do console web H2 não é incluído no pacote, mas o banco H2 permanece disponível. Não encaminhe esse serviço por um proxy público: a restrição de bind não impede um proxy local de expor a API. Antes de qualquer exposição remota, faltam identidade de produção, permissões granulares, armazenamento durável, controles de abuso, auditoria operacional e TLS.
 
 ## Mapa de arquitetura
 
@@ -19,11 +19,12 @@ flowchart TD
   subgraph MAPA["Serviço demonstrativo local"]
     Start("Inicialização loopback<br/>LocalOnlyServer.java")
     HTTP("HTTP local<br/>Spring MVC")
-    Access("Filtro de acesso<br/>PaymentAccessFilter.java")
+    Access("Filtro de acesso e titular<br/>PaymentAccessFilter.java")
     JSON("Validação de JSON<br/>JacksonRequestConfiguration.java")
     Controller("Consultas, operações e criação idempotente<br/>PagamentoController.java")
-    Repo("Persistência e bloqueio<br/>PagamentoRepository.java")
-    DB("Banco local H2, digest único<br/>Pagamento.java")
+    Repo("Consultas por titular e bloqueio<br/>PagamentoRepository.java")
+    DB("Banco H2, PK interna e recibo opaco<br/>Pagamento.java")
+    DTO("Resposta pública<br/>PagamentoResponse.java")
     Start -->|"restringe escuta"| HTTP
     HTTP -->|"encaminha requisição"| Access
     Access -->|"autoriza consultas"| Controller
@@ -31,6 +32,7 @@ flowchart TD
     JSON -->|"valida corpo"| Controller
     Controller -->|"lê ou registra"| Repo
     Repo -->|"executa JPA"| DB
+    Controller -->|"somente campos públicos"| DTO
   end
   classDef entry fill:#DCECFB,stroke:#587B9A,color:#172C42
   classDef gate fill:#FBE8D7,stroke:#A07146,color:#462D1A
@@ -38,7 +40,7 @@ flowchart TD
   classDef domain fill:#F7DFE8,stroke:#9B6280,color:#43243A
   class Start,HTTP entry
   class Access,JSON gate
-  class Controller domain
+  class Controller,DTO domain
   class Repo,DB persistence
   style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642
   linkStyle default stroke:#51466e,stroke-width:2px
@@ -48,7 +50,8 @@ Fontes do mapa: [limite de escuta](src/main/java/br/com/joao/pagamentos/LocalOnl
 [filtro](src/main/java/br/com/joao/pagamentos/PaymentAccessFilter.java),
 [JSON](src/main/java/br/com/joao/pagamentos/JacksonRequestConfiguration.java),
 [controlador](src/main/java/br/com/joao/pagamentos/PagamentoController.java) e
-[repositório](src/main/java/br/com/joao/pagamentos/PagamentoRepository.java).
+[repositório](src/main/java/br/com/joao/pagamentos/PagamentoRepository.java) e
+[DTO de resposta](src/main/java/br/com/joao/pagamentos/PagamentoResponse.java).
 Não há integração com gateway financeiro real.
 
 ## Tecnologias
@@ -103,7 +106,7 @@ Por padrão, a aplicação inicia em `http://localhost:8080`.
 | `GET` | `/api/pagamentos?moeda=BRL&status=PENDENTE` | Filtra pelo código da moeda antes de paginar, com status opcional e sem distinguir maiúsculas |
 | `GET` | `/api/pagamentos/{id}` | Consulta um pagamento por ID |
 | `POST` | `/api/pagamentos` | Registra um pagamento com status inicial `PENDENTE` |
-| `PUT` | `/api/pagamentos/{id}/status` | Registra um desfecho demonstrativo com token de administração |
+| `PUT` | `/api/pagamentos/{id}/status` | Registra um desfecho demonstrativo com token de administração ou do próprio titular |
 
 O parâmetro opcional `status` aceita `PENDENTE`, `APROVADO`, `RECUSADO` ou `CANCELADO`, com letras maiúsculas. Um valor desconhecido retorna HTTP `400 Bad Request`. O filtro usa a consulta paginada no banco.
 
@@ -132,13 +135,13 @@ Resposta esperada para uma criação válida: HTTP `201 Created`, com o pagament
 
 Cada registro contém:
 
-- `id`: identificador gerado pelo banco.
+- `id`: identificador público. É a sequência original no modo compartilhado e um inteiro aleatório seguro para JavaScript no modo por titular (2^52 a 2^53−1). A sequência interna não é exposta nesse segundo modo.
 - `valor`: valor monetário decimal, sem usar ponto flutuante binário.
 - `moeda`: código de três letras, como `BRL`.
 - `status`: `PENDENTE`, `APROVADO`, `RECUSADO` ou `CANCELADO`.
 - `criadoEm`: data/hora de criação em UTC.
 
-Para registrar um desfecho, envie `{"status":"APROVADO"}` à rota `PUT /api/pagamentos/{id}/status` com o token de administração. Os desfechos aceitos são `APROVADO`, `RECUSADO` e `CANCELADO`. Repetir o mesmo desfecho retorna `200 OK`. Tentar trocar um desfecho já registrado retorna `409 Conflict`. O status representa uma decisão simulada neste serviço. Para evitar duplicação em tentativas de criação, use o cabeçalho opcional `Idempotency-Key` (1–128 caracteres ASCII alfanuméricos, ponto, sublinhado, til ou hífen; exatamente um cabeçalho). A primeira criação retorna `201`; repetir a chave com mesmo valor numérico e moeda normalizada retorna `200`, o mesmo `Location` e o estado **atual** do registro. Reusar a chave com valor ou moeda diferente retorna `409` sem criar outra entrada. Chave inválida ou duplicada retorna `400`. Sem chave, cada POST cria uma entrada, como antes. Gere uma chave aleatória por operação; não use dados financeiros, pessoais ou credenciais. Apenas o digest SHA-256 é armazenado, nunca retornado pela API. A proteção contra concorrência é para uma única instância deste serviço local; o H2 padrão é em memória e tanto registros quanto chaves desaparecem ao encerrar o processo.
+Para registrar um desfecho, envie `{"status":"APROVADO"}` à rota `PUT /api/pagamentos/{id}/status` com o token de administração (modo compartilhado) ou o token do próprio titular. Os desfechos aceitos são `APROVADO`, `RECUSADO` e `CANCELADO`. Repetir o mesmo desfecho retorna `200 OK`. Tentar trocar um desfecho já registrado retorna `409 Conflict`. O status representa uma decisão simulada neste serviço. Para evitar duplicação em tentativas de criação, use o cabeçalho opcional `Idempotency-Key` (1–128 caracteres ASCII alfanuméricos, ponto, sublinhado, til ou hífen; exatamente um cabeçalho). A primeira criação retorna `201`; repetir a chave com mesmo valor numérico e moeda normalizada retorna `200`, o mesmo `Location` e o estado **atual** do registro. Reusar a chave com valor ou moeda diferente retorna `409` sem criar outra entrada. Chave inválida ou duplicada retorna `400`. Sem chave, cada POST cria uma entrada, como antes. Gere uma chave aleatória por operação; não use dados financeiros, pessoais ou credenciais. Apenas o digest SHA-256 é armazenado, nunca retornado pela API. No modo por titular, a mesma chave em contas diferentes pertence a operações independentes. A proteção contra concorrência é para uma única instância deste serviço local; o H2 padrão é em memória e tanto registros quanto chaves desaparecem ao encerrar o processo.
 
 ## Testes
 
@@ -154,14 +157,14 @@ No Windows PowerShell:
 .\mvnw.cmd test
 ```
 
-A suíte JUnit 5 executa testes com Spring Boot, MockMvc e repositório JPA, incluindo HTTP real no loopback para repetição, conflitos, cabeçalhos inválidos e oito chamadas simultâneas com uma chave. Ela cobre persistência e consulta por ID, HTTP 201/400/404, normalização de moeda, rejeição de valores e moedas inválidos, impossibilidade de definir o status inicial pelo corpo da requisição e erros JSON de validação estruturados. Os testes de acesso cobrem tokens ausentes/inválidos, permissões de leitura, configuração inválida, context path e variações de URI com codificação e parâmetros de matriz.
+A suíte JUnit 5 executa testes com Spring Boot, MockMvc e repositório JPA, incluindo HTTP real no loopback para repetição, conflitos, cabeçalhos inválidos e oito chamadas simultâneas com uma chave. Ela cobre persistência e consulta por ID, HTTP 201/400/404, normalização de moeda, rejeição de valores e moedas inválidos, impossibilidade de definir o status inicial pelo corpo da requisição e erros JSON de validação estruturados. Os testes de acesso cobrem tokens ausentes/inválidos, permissões de leitura, configuração inválida, context path e variações de URI com codificação e parâmetros de matriz. Testes HTTP reais em modo por titular verificam também recibos opacos, impossibilidade de consultar/alterar por PK interna, ausência de exposição cruzada, filtros, resumos e oito reenvios concorrentes com a mesma chave em duas contas.
 
 ## Próximas etapas
 
 - Criar uma camada de serviço para separar regras de negócio do controlador.
-- Adicionar autenticação por usuário e regras de acesso aos pagamentos antes de qualquer implantação remota.
+- Evoluir as contas estáticas e o isolamento demonstrativo para identidade e permissões de produção antes de qualquer implantação remota.
 - Expandir a padronização das respostas de erro (a validação e JSON malformado já possuem erros estruturados; recurso não encontrado retorna 404).
-- Evoluir a idempotência local para chaves vinculadas à identidade em persistência durável, validando múltiplas instâncias e recuperação após falhas.
+- Evoluir a idempotência por titular para persistência durável, validando múltiplas instâncias e recuperação após falhas.
 - Homologar um provedor de identidade e a operação de produção antes de permitir acesso externo.
 - Migrar de H2 para PostgreSQL em um ambiente de implantação.
 - Integrar um provedor de pagamentos em ambiente sandbox, sem armazenar dados sensíveis de cartão.
@@ -175,7 +178,7 @@ João Junior — estudante de Engenharia de Software, desenvolvendo projetos pr�
 
 ## Acesso aos pagamentos
 
-Configure dois tokens aleatórios distintos de 32 a 8185 caracteres ASCII, no formato Bearer (letras, números, `-._~+/` e `=` somente no fim). Espaços, vírgulas e caracteres de controle são inválidos.
+No modo compartilhado, configure dois tokens aleatórios distintos de 32 a 8185 caracteres ASCII, no formato Bearer (letras, números, `-._~+/` e `=` somente no fim). Espaços, vírgulas e caracteres de controle são inválidos.
 
 ```bash
 export PAYMENT_READ_TOKEN="substitua-por-um-token-aleatorio-com-32-bytes-ou-mais"
@@ -187,7 +190,7 @@ Envie exatamente um cabeçalho `Authorization: Bearer <token>`. Cabeçalhos dupl
 
 ### Resumo por moeda (novo)
 
-A API dispõe de **`GET /api/pagamentos/resumo/moeda?moeda=BRL`**, protegido pelo mesmo token de leitura das consultas existentes. A moeda precisa conter exatamente três letras ASCII (maiúsculas ou minúsculas). O resultado inclui:
+A API dispõe de **`GET /api/pagamentos/resumo/moeda?moeda=BRL`**, protegido pelo mesmo token de leitura (modo compartilhado) ou token do titular das consultas existentes. A moeda precisa conter exatamente três letras ASCII (maiúsculas ou minúsculas). O resultado inclui:
 
 ```json
 {
@@ -209,7 +212,7 @@ Consulte o [guia técnico de validação](docs/GUIA_DE_VALIDACAO.md) antes de al
 
 Como você preservaria os valores monetários ao adicionar uma nova moeda? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
 
-## Candidato de distribuição local v0.1.1
+## Candidato de distribuição local v0.2.0
 
 Confira [construção reproduzível, execução do JAR, inventário de avisos e rollback](docs/DISTRIBUICAO_LOCAL.md) e [histórico](CHANGELOG.md). O pacote continua demonstrativo e não move dinheiro; os direitos dos componentes e a segurança operacional devem ser avaliados antes de distribuição comercial.
 
@@ -217,6 +220,8 @@ Confira [construção reproduzível, execução do JAR, inventário de avisos e 
 
 Para uma sessão de demonstração com contas separadas, remova PAYMENT_READ_TOKEN e PAYMENT_ADMIN_TOKEN do ambiente e defina PAYMENT_OWNER_TOKENS como uma lista de pares `identificador:hash` separados por vírgulas. Use identificadores estáveis, opacos e exclusivos de até 48 caracteres minúsculos, números, hífen ou sublinhado. Para cada conta, gere um token aleatório com `openssl rand -hex 32` e calcule o SHA-256 dos caracteres do token sem quebra de linha. Configure só o digest hexadecimal em letras minúsculas no servidor. O cliente envia o token original via Bearer. A mistura dos dois modos é rejeitada.
 
-A conta pode registrar e atualizar somente seus próprios pagamentos fictícios. Listas, totais, chaves de idempotência e consultas por ID são isolados. O servidor registra identificador da conta e status HTTP, sem dados financeiros ou tokens. Para revogar ou rotacionar uma credencial, remova ou substitua seu digest e reinicie o serviço. Nunca atribua um identificador antigo a outra pessoa. O H2 de demonstração é volátil. Não conecte esta versão a um banco persistente anterior sem migração explícita.
+A conta pode registrar e atualizar somente seus próprios pagamentos fictícios. Listas, totais, chaves de idempotência e consultas por ID são isolados. A resposta e o `Location` de um pagamento usam um identificador aleatório opaco, único no banco e estável durante a sessão, em vez da sequência interna compartilhada. Ele não é uma credencial: todas as consultas e alterações ainda exigem o titular autenticado. Um identificador inexistente ou pertencente a outra conta retorna 404. O controle de acesso por recurso não implica ocultação de canais laterais de tempo ou capacidade.
+
+O logger de autorização registra identificador opaco configurado e status HTTP observado quando o handler termina; erros propagados registram somente um desfecho genérico. Não use nomes ou dados pessoais como identificadores de conta. Não são registrados tokens, digests, chaves de idempotência ou corpos por esse logger. Fluxos com credencial inválida não ganham acesso. Para revogar ou rotacionar uma credencial, remova ou substitua seu digest e reinicie o serviço. Nunca atribua um identificador antigo a outra pessoa. O H2 de demonstração é volátil: registros e recibos anteriores deixam de existir ao reiniciar. A versão 0.2.0 não migra bancos persistentes nem converte identificadores antigos de proprietários; não a conecte a esses bancos sem migração explícita.
 
 O acesso continua restrito ao loopback. Nenhum proxy, cofre de segredos ou provedor externo foi homologado.

@@ -5,6 +5,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import java.util.List;
+import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.mock.web.MockFilterChain;
@@ -12,6 +13,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class PaymentAccessFilterTests {
     private static final String READ = "ci-read-token-0123456789abcdef0123456789";
@@ -113,4 +115,35 @@ class PaymentAccessFilterTests {
             captured.stop();
         }
     }
+
+    @Test
+    void ownerAuditDoesNotRecordSensitiveRequestFieldsOrInventSuccessfulStatus() throws Exception {
+        var logger = (Logger) LoggerFactory.getLogger("payment.authorization.audit");
+        var previousLevel = logger.getLevel();
+        var captured = new ListAppender<ILoggingEvent>();
+        captured.start();
+        logger.addAppender(captured);
+        logger.setLevel(Level.INFO);
+        try {
+            String digest = OwnerIsolationTests.hash(ADMIN);
+            var filter = new PaymentAccessFilter("", "", "fixture_owner:" + digest);
+            var req = new MockHttpServletRequest("POST", "/api/pagamentos/private-fixture-route");
+            req.addHeader("Authorization", "Bearer " + ADMIN);
+            req.addHeader("Idempotency-Key", "private-fixture-key");
+            req.setContent("private-fixture-body".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            assertThrows(ServletException.class, () -> filter.doFilter(req, new MockHttpServletResponse(),
+                    (request, response) -> { throw new ServletException("private-fixture-failure"); }));
+            assertEquals(200, request(filter, "GET", "/api/pagamentos", ADMIN));
+            assertEquals(401, request(filter, "GET", "/api/pagamentos", READ));
+            assertEquals(List.of(
+                    "event=payment_owner_access actor=fixture_owner outcome=handler_error",
+                    "event=payment_owner_access actor=fixture_owner status=200"
+            ), captured.list.stream().map(ILoggingEvent::getFormattedMessage).toList());
+        } finally {
+            logger.detachAppender(captured);
+            logger.setLevel(previousLevel);
+            captured.stop();
+        }
+    }
+
 }
