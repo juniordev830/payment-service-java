@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -39,9 +40,15 @@ public class PagamentoController {
     private final SecureRandom random = new SecureRandom();
     private final PagamentoRepository repository;
     private final Object creationLock = new Object();
+    private final int maxRecordsPerOwner;
 
-    public PagamentoController(PagamentoRepository repository) {
+    public PagamentoController(PagamentoRepository repository,
+            @Value("${payment.demo.max-records-per-owner:10000}") int maxRecordsPerOwner) {
+        if (maxRecordsPerOwner < 1 || maxRecordsPerOwner > 10_000) {
+            throw new IllegalArgumentException("Demo record capacity must be between 1 and 10000");
+        }
         this.repository = repository;
+        this.maxRecordsPerOwner = maxRecordsPerOwner;
     }
 
     // Both filtered and unfiltered results are bounded by the same pagination.
@@ -84,7 +91,7 @@ public class PagamentoController {
         String moeda = request.moeda().toUpperCase(Locale.ROOT);
         if (headers == null || !headers.hasMoreElements()) {
             synchronized (creationLock) {
-                return created(gravar(request.valor(), moeda, null, titular));
+                return criarSeHouverCapacidade(request.valor(), moeda, null, titular);
             }
         }
         String key = headers.nextElement();
@@ -102,8 +109,18 @@ public class PagamentoController {
                 }
                 return ResponseEntity.ok().location(location(existing)).body(PagamentoResponse.de(existing));
             }
-            return created(gravar(request.valor(), moeda, digest, titular));
+            return criarSeHouverCapacidade(request.valor(), moeda, digest, titular);
         }
+    }
+
+    // All admissions share creationLock; retries are resolved before this check.
+    // Count terminal records too: a full catalog never evicts records or their replay keys.
+    private ResponseEntity<PagamentoResponse> criarSeHouverCapacidade(
+            BigDecimal valor, String moeda, String digest, String titular) {
+        if (repository.countByTitular(titular) >= maxRecordsPerOwner) {
+            return ResponseEntity.status(HttpStatus.INSUFFICIENT_STORAGE).build();
+        }
+        return created(gravar(valor, moeda, digest, titular));
     }
 
     // Called with creationLock held; the DB unique constraint is an additional integrity guard.

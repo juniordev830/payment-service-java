@@ -18,7 +18,7 @@ python3 scripts/distribution.py target/microsservico-pagamentos-0.2.0.jar --smok
 O CI compila o mesmo código duas vezes com timestamp fixo e compara os JARs;
 a reproducibilidade é definida dentro da mesma versão de JDK, Maven e
 dependências. O teste inicia o executável em diretório temporário, usa
-tokens gerados somente para o teste e dados fictícios, inicia separadamente os modos compartilhado e por titular, valida isolamento, recibos opacos, replay e não exposição de credenciais/digests/chaves nos logs, não consulta redes
+tokens gerados somente para o teste e dados fictícios, inicia separadamente os modos compartilhado e por titular, valida isolamento, recibos opacos, replay, capacidade reduzida a um registro por titular (507 para novas entradas sem afetar replay) e não exposição de credenciais/digests/chaves nos logs, não consulta redes
 externas e finaliza o processo. Após três aquecimentos, mede 20 chamadas HTTP sequenciais do resumo de um registro em cada modo (mediana, p95 e máximo): não é teste de carga nem prova de desempenho de produção. O relatório JSON inventaria os JARs realmente
 incorporados, hashes e caminhos de avisos encontrados dentro deles. A licença
 MIT do código é incluída no pacote. Componentes sem licença incorporada são

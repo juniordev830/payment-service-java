@@ -10,6 +10,7 @@
 - No modo compartilhado, tokens estáticos controlam leitura e escrita, sem usuários. No modo por titular, um digest identifica cada conta fictícia e todas as operações filtram seus registros. Não é identidade de produção.
 - A API registra pagamentos demonstrativos com status inicial `PENDENTE`; não realiza liquidação financeira.
 - O endpoint de listagem é paginado. Em modo por titular, os IDs externos são opacos e distintos, evitando a exposição da sequência interna comum; o modo compartilhado continua sem isolamento. Não implica ausência de canais laterais.
+- O catálogo local limita novas entradas por titular (ou modo compartilhado); não é uma quota de memória global nem proteção contra abuso de tráfego.
 - Não inserir PAN, CVV, senhas, dados bancários ou dados pessoais reais nos exemplos, logs ou banco H2.
 
 ## Registro local de decisões de autorização
