@@ -26,7 +26,7 @@ public final class PaymentAccessFilter extends OncePerRequestFilter {
     private final byte[] readToken;
     private final byte[] adminToken;
 
-    static final String OWNER = PaymentAccessFilter.class.getName() + ".owner";
+    static final String OWNER = "br.com.joao.pagamentos.PaymentAccessFilter.owner";
     private final java.util.Map<String, byte[]> owners = new java.util.HashMap<>();
 
     PaymentAccessFilter(String read, String admin) {
