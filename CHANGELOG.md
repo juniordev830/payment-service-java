@@ -1,5 +1,9 @@
 # Histórico
 
+## Não lançado
+
+- Resumo agregado de todas as moedas por titular e status opcional, sem combinar moedas distintas.
+
 ## 0.2.0
 
 - Listagem e resumo rejeitam filtros escalares vazios, repetidos e aliases de array; paginação padrão apenas na omissão.

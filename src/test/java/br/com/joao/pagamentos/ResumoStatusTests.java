@@ -47,4 +47,36 @@ class ResumoStatusTests {
                 .andExpect(jsonPath("$.porStatus.CANCELADO").value(0));
         assertEquals(1L, statistics.getQueryExecutionCount());
     }
+    @Test
+    void resumeTodasMoedasEmUmaConsultaSemMisturarValores() throws Exception {
+        var approved = new Pagamento(new BigDecimal("20.00"), "BRL");
+        approved.registrarDesfecho(StatusPagamento.APROVADO);
+        repository.saveAllAndFlush(List.of(approved,
+                new Pagamento(new BigDecimal("10.00"), "BRL"),
+                new Pagamento(new BigDecimal("2.50"), "USD")));
+        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+        mockMvc.perform(get("/api/pagamentos/resumo/moedas")
+                .header("Authorization", "Bearer ci-read-token-0123456789abcdef0123456789"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].moeda").value("BRL"))
+                .andExpect(jsonPath("$[0].quantidade").value(2))
+                .andExpect(jsonPath("$[0].valorTotalRegistrado").value(30.0))
+                .andExpect(jsonPath("$[1].moeda").value("USD"))
+                .andExpect(jsonPath("$[1].valorTotalRegistrado").value(2.5));
+        assertEquals(1L, statistics.getQueryExecutionCount());
+        mockMvc.perform(get("/api/pagamentos/resumo/moedas?status=APROVADO")
+                .header("Authorization", "Bearer ci-read-token-0123456789abcdef0123456789"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].valorTotalRegistrado").value(20.0));
+        for (String query : List.of("?status=", "?status=INVALIDO", "?status=PENDENTE&status=PENDENTE", "?status[]=PENDENTE")) {
+            mockMvc.perform(get("/api/pagamentos/resumo/moedas" + query)
+                    .header("Authorization", "Bearer ci-read-token-0123456789abcdef0123456789"))
+                    .andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(get("/api/pagamentos/resumo/moedas"))
+                .andExpect(status().isUnauthorized());
+    }
 }

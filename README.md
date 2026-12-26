@@ -22,7 +22,7 @@ flowchart TD
     Access("Filtro de acesso e titular<br/>PaymentAccessFilter.java")
     JSON("Validação de JSON<br/>JacksonRequestConfiguration.java")
     Controller("Filtros escalares, criação idempotente e limite por titular<br/>PagamentoController.java")
-    Repo("Consultas por titular e bloqueio<br/>PagamentoRepository.java")
+    Repo("Consultas e agregados por titular, bloqueio<br/>PagamentoRepository.java")
     DB("Banco H2, PK interna e recibo opaco<br/>Pagamento.java")
     DTO("Resposta pública<br/>PagamentoResponse.java")
     Start -->|"restringe escuta"| HTTP
@@ -205,6 +205,18 @@ A API dispõe de **`GET /api/pagamentos/resumo/moeda?moeda=BRL`**, protegido pel
 Os valores acima são **apenas ilustrativos**. A consulta faz a contagem e soma em uma única operação de agregação no banco; moedas sem registros retornam quantidade e valor zero. Parâmetros inválidos retornam HTTP 400, e ausência de autenticação retorna HTTP 401.
 
 Use `status=APROVADO` (ou `PENDENTE`, `RECUSADO`, `CANCELADO`) para filtrar a soma pelos registros nesse estado. Sem o filtro, `valorTotalRegistrado` soma todos os status, inclusive **PENDENTE**. Não representa receitas liquidadas, saldo bancário nem dinheiro recebido. O projeto não cobra ou transfere recursos; é uma API educacional com H2.
+
+### Resumo de todas as moedas
+
+`GET /api/pagamentos/resumo/moedas` retorna uma lista ordenada por moeda
+com os mesmos campos de cada resumo individual, apenas para moedas que
+possuem registros do titular autenticado. Aceita o filtro opcional
+`status=APROVADO` (ou outro estado válido), sem combinar valores entre
+moedas diferentes nem converter câmbio. Uma única consulta agregada
+no banco evita consultas separadas por moeda. Se não houver registros,
+retorna `[]`. Status vazio, duplicado, alias `status[]` ou inválido
+retorna HTTP 400. Os totais representam registros fictícios, não
+liquidação, receita ou saldo real.
 
 ## Validação e manutenção
 

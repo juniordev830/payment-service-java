@@ -219,6 +219,26 @@ public class PagamentoController {
         return ResponseEntity.ok(new ResumoMoedaResponse(codigo, quantidade, valor));
     }
 
+    /** Aggregate the local demo records by currency, never combining unlike currencies. */
+    @GetMapping("/resumo/moedas")
+    public ResponseEntity<List<ResumoMoedaResponse>> resumoTodasMoedas(
+            @RequestAttribute(PaymentAccessFilter.OWNER) String titular,
+            @RequestParam(name = "status", required = false) String filtroStatus, HttpServletRequest httpRequest) {
+        if (!filtrosUnicos(httpRequest, "status")) {
+            return ResponseEntity.badRequest().build();
+        }
+        StatusPagamento selecionado;
+        try {
+            selecionado = filtroStatus == null ? null : StatusPagamento.valueOf(filtroStatus);
+        } catch (IllegalArgumentException error) {
+            return ResponseEntity.badRequest().build();
+        }
+        var grupos = selecionado == null ? repository.summarizeAllCurrencies(titular)
+                : repository.summarizeAllCurrenciesAndStatus(titular, selecionado);
+        return ResponseEntity.ok(grupos.stream().map(g -> new ResumoMoedaResponse(
+                g.getMoeda(), g.getQuantidade(), g.getValorTotalRegistrado())).toList());
+    }
+
     // Defaults apply only when a scalar filter is absent, not when supplied empty.
     // Check servlet values before any query; MVC may coerce arrays to the first item.
     private static boolean filtrosUnicos(HttpServletRequest request, String... nomes) {

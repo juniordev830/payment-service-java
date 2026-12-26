@@ -183,12 +183,18 @@ def verify_shared_flow(request, read, admin, payload, key):
     assert request('', admin, 'POST', payload, 'fixture-over-limit')[0] == 507
     assert request('', admin, 'POST', dict(payload, valor=13), key)[0] == 409
     assert request('/resumo', read)[1]['total'] == 1
+    assert request('/resumo/moedas', read) == (200, [
+        {'moeda': 'BRL', 'quantidade': 1, 'valorTotalRegistrado': 12.34}])
+    assert request('/resumo/moedas?status=APROVADO', read) == (200, [])
     identity = '/' + str(created['id'])
     assert request(identity, read)[1] == created
     status, changed = request(identity + '/status', admin, 'PUT', {'status': 'APROVADO'})
     assert status == 200 and changed['status'] == 'APROVADO'
     assert request('', admin, 'POST', payload, key) == (200, changed)
     assert request('/resumo', read)[1]['total'] == 1
+    assert request('/resumo/moedas', read) == (200, [
+        {'moeda': 'BRL', 'quantidade': 1, 'valorTotalRegistrado': 12.34}])
+    assert request('/resumo/moedas?status=PENDENTE', read) == (200, [])
     print('Local launch: authorization, capacity, replay, conflict, transition and total verified on loopback.')
 
 
@@ -220,6 +226,9 @@ def verify_owner_flow(request, a, b, payload, key):
     assert request('/resumo', a)[1]['total'] == 1
     assert request('/resumo', b)[1]['total'] == 1
     assert request('/resumo/moeda?moeda=BRL&status=APROVADO', b)[1]['quantidade'] == 0
+    assert request('/resumo/moedas?status=APROVADO', a) == (200, [
+        {'moeda': 'BRL', 'quantidade': 1, 'valorTotalRegistrado': 12.34}])
+    assert request('/resumo/moedas?status=APROVADO', b) == (200, [])
     print('Local owner launch: opaque receipts, isolated reads/writes/summaries, per-owner capacity and replay verified on loopback.')
 
 
