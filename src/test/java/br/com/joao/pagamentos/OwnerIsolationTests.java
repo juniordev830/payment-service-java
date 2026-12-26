@@ -63,6 +63,12 @@ class OwnerIsolationTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
         mvc.perform(get(ROOT + "/resumo/moeda?moeda=BRL").header("Authorization","Bearer " + B))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.quantidade").value(0));
+        mvc.perform(get(ROOT + "/resumo/moedas").header("Authorization","Bearer " + A))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].moeda").value("BRL"))
+                .andExpect(jsonPath("$[0].valorTotalRegistrado").value(12.34));
+        mvc.perform(get(ROOT + "/resumo/moedas").header("Authorization","Bearer " + B))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(post(ROOT).header("Authorization","Bearer " + B)
                 .header("Idempotency-Key","same").contentType("application/json").content(BODY))
                 .andExpect(status().isCreated());

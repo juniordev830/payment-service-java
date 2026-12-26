@@ -36,3 +36,17 @@ Envie uma chave ASCII aleatória de 1 a 128 caracteres no formato `[A-Za-z0-9._~
 A API recusa JSON com propriedades duplicadas (HTTP 400, erro genérico de corpo), antes de criar ou alterar qualquer registro. O valor é representado como BigDecimal. O resumo por moeda é uma soma de registros e inclui valores pendentes.
 
 Implementação em [src/main/java/br/com/joao/pagamentos/PagamentoController.java](../src/main/java/br/com/joao/pagamentos/PagamentoController.java). [Guia do código](ENGENHARIA_REVERSA.md).
+
+
+## Resumo agrupado de moedas (somente leitura)
+
+`GET /api/pagamentos/resumo/moedas?status=PENDENTE` retorna HTTP 200
+com uma lista de objetos `ResumoMoedaResponse`, em ordem alfabética,
+para os grupos existentes do titular autenticado. Sem filtro, considera
+todos os estados. Sem registros, retorna `[]`. Os campos são `moeda`,
+`quantidade` e `valorTotalRegistrado`; não há soma ou conversão de
+moedas diferentes. Uma única consulta agregada lê os grupos. Status
+inválido, vazio, repetido ou alias `status[]` resulta em HTTP 400.
+A autorização e as limitações locais são as mesmas do resumo individual.
+Os valores são fictícios e não representam transferências, liquidação
+ou saldo bancário.

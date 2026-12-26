@@ -45,4 +45,18 @@ public interface PagamentoRepository extends JpaRepository<Pagamento, Long> {
     @Query("select count(p), sum(p.valor) from Pagamento p where p.titular = :titular and p.moeda = :moeda and p.status = :status")
     List<Object[]> summarizeRegisteredByCurrencyAndStatus(@Param("titular") String titular,
             @Param("moeda") String moeda, @Param("status") StatusPagamento status);
+    interface TotalMoeda {
+        String getMoeda();
+        long getQuantidade();
+        java.math.BigDecimal getValorTotalRegistrado();
+    }
+
+    @Query("select p.moeda as moeda, count(p) as quantidade, sum(p.valor) as valorTotalRegistrado "
+            + "from Pagamento p where p.titular = :titular group by p.moeda order by p.moeda")
+    List<TotalMoeda> summarizeAllCurrencies(@Param("titular") String titular);
+
+    @Query("select p.moeda as moeda, count(p) as quantidade, sum(p.valor) as valorTotalRegistrado "
+            + "from Pagamento p where p.titular = :titular and p.status = :status group by p.moeda order by p.moeda")
+    List<TotalMoeda> summarizeAllCurrenciesAndStatus(@Param("titular") String titular,
+            @Param("status") StatusPagamento status);
 }
