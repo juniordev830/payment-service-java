@@ -193,6 +193,19 @@ public class PagamentoController {
         return ResponseEntity.ok(resposta);
     }
 
+    /** Read-only admission information for the currently authenticated catalog. */
+    public record CapacidadeResponse(int limite, long registros, long restantes) {}
+
+    @GetMapping("/resumo/capacidade")
+    public ResponseEntity<CapacidadeResponse> capacidade(
+            @RequestAttribute(PaymentAccessFilter.OWNER) String titular, HttpServletRequest request) {
+        // No filters: a partial count could incorrectly suggest free slots.
+        if (!request.getParameterMap().isEmpty()) return ResponseEntity.badRequest().build();
+        long registros = repository.countByTitular(titular);
+        return ResponseEntity.ok(new CapacidadeResponse(maxRecordsPerOwner, registros,
+                Math.max(0L, maxRecordsPerOwner - registros)));
+    }
+
     /**
      * Read-only sum of registered payments in a single currency.
      * Without a status it includes all registered states, not settled revenue.

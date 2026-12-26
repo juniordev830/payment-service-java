@@ -2,6 +2,8 @@
 
 ## Não lançado
 
+- Consulta agregada da capacidade do catálogo local por titular, sem dados individuais ou valores monetários.
+
 - Resumo agregado de todas as moedas por titular e status opcional, sem combinar moedas distintas.
 
 ## 0.2.0

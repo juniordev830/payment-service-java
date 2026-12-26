@@ -175,6 +175,8 @@ def smoke_mode(jar, *, launch=None, owner_mode=False):
 
 
 def verify_shared_flow(request, read, admin, payload, key):
+    assert request('/resumo/capacidade', read) == (200, {'limite': 1, 'registros': 0, 'restantes': 1})
+    assert request('/resumo/capacidade?status=PENDENTE', read)[0] == 400
     assert request('', read, 'POST', payload, key)[0] == 403
     status, created = request('', admin, 'POST', payload, key)
     assert status == 201 and created['status'] == 'PENDENTE'
@@ -183,6 +185,7 @@ def verify_shared_flow(request, read, admin, payload, key):
     assert request('', admin, 'POST', payload, 'fixture-over-limit')[0] == 507
     assert request('', admin, 'POST', dict(payload, valor=13), key)[0] == 409
     assert request('/resumo', read)[1]['total'] == 1
+    assert request('/resumo/capacidade', read) == (200, {'limite': 1, 'registros': 1, 'restantes': 0})
     assert request('/resumo/moedas', read) == (200, [
         {'moeda': 'BRL', 'quantidade': 1, 'valorTotalRegistrado': 12.34}])
     assert request('/resumo/moedas?status=APROVADO', read) == (200, [])
@@ -195,12 +198,16 @@ def verify_shared_flow(request, read, admin, payload, key):
     assert request('/resumo/moedas', read) == (200, [
         {'moeda': 'BRL', 'quantidade': 1, 'valorTotalRegistrado': 12.34}])
     assert request('/resumo/moedas?status=PENDENTE', read) == (200, [])
+    assert request('/resumo/capacidade', read) == (200, {'limite': 1, 'registros': 1, 'restantes': 0})
     print('Local launch: authorization, capacity, replay, conflict, transition and total verified on loopback.')
 
 
 def verify_owner_flow(request, a, b, payload, key):
+    assert request('/resumo/capacidade', a) == (200, {'limite': 1, 'registros': 0, 'restantes': 1})
     status, first = request('', a, 'POST', payload, key)
     assert status == 201
+    assert request('/resumo/capacidade', a) == (200, {'limite': 1, 'registros': 1, 'restantes': 0})
+    assert request('/resumo/capacidade', b) == (200, {'limite': 1, 'registros': 0, 'restantes': 1})
     status, other = request('', b, 'POST', payload, key)
     assert status == 201
     for record in (first, other):
