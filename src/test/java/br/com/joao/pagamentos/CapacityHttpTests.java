@@ -51,9 +51,15 @@ class CapacityHttpTests {
 
     @Test
     void boundedAdmissionPreservesReplayAndOtherOwner() throws Exception {
+        assertCapacity(A, 0, 3);
+        assertCapacity(B, 0, 3);
+        assertEquals(401, send("GET", "/resumo/capacidade", "invalid", null, null).statusCode());
+        assertEquals(400, send("GET", "/resumo/capacidade?status=PENDENTE", A, null, null).statusCode());
         var initial = send("POST", "", A, BODY, "fixture-initial");
         assertEquals(201, initial.statusCode());
         String detail = "/" + json.readTree(initial.body()).get("id").asLong();
+        assertCapacity(A, 1, 2);
+        assertCapacity(B, 0, 3);
         var concurrent = new ArrayList<CompletableFuture<HttpResponse<String>>>();
         for (int i = 0; i < 8; i++) {
             concurrent.add(client.sendAsync(request("POST", "", A, BODY, null), HttpResponse.BodyHandlers.ofString()));
@@ -67,6 +73,8 @@ class CapacityHttpTests {
         }
         assertEquals(2, accepted);
         assertEquals(6, rejected);
+        assertCapacity(A, 3, 0);
+        assertCapacity(B, 0, 3);
         assertEquals(507, send("POST", "", A, BODY, "fixture-overflow").statusCode());
         var replay = send("POST", "", A, BODY, "fixture-initial");
         assertEquals(200, replay.statusCode());
@@ -78,5 +86,15 @@ class CapacityHttpTests {
         assertEquals(3, json.readTree(send("GET", "/resumo", A, null, null).body()).get("total").asLong());
         assertEquals(1, json.readTree(send("GET", "/resumo", B, null, null).body()).get("total").asLong());
         assertEquals(404, send("GET", detail, B, null, null).statusCode());
+        assertCapacity(A, 3, 0);
+        assertCapacity(B, 1, 2);
+    }
+
+    private void assertCapacity(String token, int used, int remaining) throws Exception {
+        var response = send("GET", "/resumo/capacidade", token, null, null);
+        assertEquals(200, response.statusCode());
+        assertEquals("no-store", response.headers().firstValue("Cache-Control").orElseThrow());
+        assertEquals(json.readTree("{\"limite\":3,\"registros\":" + used
+                + ",\"restantes\":" + remaining + "}"), json.readTree(response.body()));
     }
 }

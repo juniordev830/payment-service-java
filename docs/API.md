@@ -8,6 +8,7 @@ O Spring Boot abre a API local no loopback por padrão. O controlador encaminha 
 | `GET /api/pagamentos/{id}` | Retorna um pagamento do titular autenticado. Id ausente ou de outra conta recebe 404. |
 | `POST /api/pagamentos` | Registra valor de pelo menos 0,01, até dez dígitos inteiros e duas casas decimais, com código de moeda de três letras. Retorna 201, o registro criado e `Location` relativo à URL do POST. Opcionalmente, aceita `Idempotency-Key` (veja abaixo). |
 | `PUT /api/pagamentos/{id}/status` | Registra um desfecho APROVADO, RECUSADO ou CANCELADO. PENDENTE recebe 400; transição conflitante recebe 409. |
+| `GET /api/pagamentos/resumo/capacidade` | Retorna limite configurado, contagem de registros e vagas restantes do próprio catálogo. Sem parâmetros. |
 | `GET /api/pagamentos/resumo` | Conta registros por status e no total. |
 | `GET /api/pagamentos/resumo/moeda` | Recebe moeda, opcionalmente `status` (enum em maiúsculas), e soma os registros correspondentes. Omitir o status inclui pendentes e todos os demais estados. |
 | `GET /api/pagamentos/status` | Retorna a sinalização simples de disponibilidade. |
@@ -50,3 +51,19 @@ inválido, vazio, repetido ou alias `status[]` resulta em HTTP 400.
 A autorização e as limitações locais são as mesmas do resumo individual.
 Os valores são fictícios e não representam transferências, liquidação
 ou saldo bancário.
+
+
+## Consulta de capacidade (somente leitura)
+
+`GET /api/pagamentos/resumo/capacidade` retorna, por exemplo, no cenário fictício:
+
+```json
+{"limite":3,"registros":1,"restantes":2}
+```
+
+Uma única contagem no banco considera todos os estados do titular autenticado
+ou somente o catálogo compartilhado no modo de tokens. Sem valores monetários,
+IDs ou campos individuais. Qualquer parâmetro de consulta recebe HTTP 400.
+A autorização é obrigatória e a resposta usa `Cache-Control: no-store`.
+É uma fotografia momentânea: não reserva a próxima criação nem substitui a
+verificação de capacidade do POST. Contagens são potencialmente sensíveis.

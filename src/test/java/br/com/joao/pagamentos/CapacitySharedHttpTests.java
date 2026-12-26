@@ -27,6 +27,9 @@ class CapacitySharedHttpTests {
 
     @Test
     void sharedDemoRejectsNewRecordsButRetainsLegacyReplay() throws Exception {
+        mvc.perform(get(ROOT + "/resumo/capacidade").header("Authorization", READ))
+                .andExpect(status().isOk()).andExpect(content().json("{\"limite\":1,\"registros\":0,\"restantes\":1}", org.springframework.test.json.JsonCompareMode.STRICT));
+        mvc.perform(get(ROOT + "/resumo/capacidade")).andExpect(status().isUnauthorized());
         String path = mvc.perform(post(ROOT).header("Authorization", ADMIN)
                 .header("Idempotency-Key", "fixture-first").contentType("application/json").content(BODY))
                 .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
@@ -37,6 +40,9 @@ class CapacitySharedHttpTests {
                 .andExpect(header().string("Location", path));
         mvc.perform(get(ROOT + "/resumo").header("Authorization", READ))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
+        mvc.perform(get(ROOT + "/resumo/capacidade").header("Authorization", READ))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().json("{\"limite\":1,\"registros\":1,\"restantes\":0}", org.springframework.test.json.JsonCompareMode.STRICT));
     }
 
     @Test

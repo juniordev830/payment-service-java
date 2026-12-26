@@ -22,7 +22,7 @@ flowchart TD
     Access("Filtro de acesso e titular<br/>PaymentAccessFilter.java")
     JSON("Validação de JSON<br/>JacksonRequestConfiguration.java")
     Controller("Filtros escalares, criação idempotente e limite por titular<br/>PagamentoController.java")
-    Repo("Consultas e agregados por titular, bloqueio<br/>PagamentoRepository.java")
+    Repo("Consultas, capacidade e agregados por titular, bloqueio<br/>PagamentoRepository.java")
     DB("Banco H2, PK interna e recibo opaco<br/>Pagamento.java")
     DTO("Resposta pública<br/>PagamentoResponse.java")
     Start -->|"restringe escuta"| HTTP
@@ -104,6 +104,7 @@ Por padrão, a aplicação inicia em `http://localhost:8080`.
 | `GET` | `/api/pagamentos?page=0&size=20` | Lista pagamentos por página (página a partir de 0; tamanho de 1 a 50; máximo de 100.000 páginas) |
 | `GET` | `/api/pagamentos?status=PENDENTE&page=0&size=20` | Filtra por status e mantém a mesma paginação e ordenação |
 | `GET` | `/api/pagamentos?moeda=BRL&status=PENDENTE` | Filtra pelo código da moeda antes de paginar, com status opcional e sem distinguir maiúsculas |
+| `GET` | `/api/pagamentos/resumo/capacidade` | Consulta limite, registros e vagas restantes na sessão local |
 | `GET` | `/api/pagamentos/{id}` | Consulta um pagamento por ID |
 | `POST` | `/api/pagamentos` | Registra um pagamento com status inicial `PENDENTE` |
 | `PUT` | `/api/pagamentos/{id}/status` | Registra um desfecho demonstrativo com token de administração ou do próprio titular |
@@ -144,6 +145,16 @@ Cada registro contém:
 Para registrar um desfecho, envie `{"status":"APROVADO"}` à rota `PUT /api/pagamentos/{id}/status` com o token de administração (modo compartilhado) ou o token do próprio titular. Os desfechos aceitos são `APROVADO`, `RECUSADO` e `CANCELADO`. Repetir o mesmo desfecho retorna `200 OK`. Tentar trocar um desfecho já registrado retorna `409 Conflict`. O status representa uma decisão simulada neste serviço. Para evitar duplicação em tentativas de criação, use o cabeçalho opcional `Idempotency-Key` (1–128 caracteres ASCII alfanuméricos, ponto, sublinhado, til ou hífen; exatamente um cabeçalho). A primeira criação retorna `201`; repetir a chave com mesmo valor numérico e moeda normalizada retorna `200`, o mesmo `Location` e o estado **atual** do registro. Reusar a chave com valor ou moeda diferente retorna `409` sem criar outra entrada. Chave inválida ou duplicada retorna `400`. Sem chave, cada POST válido cria uma entrada enquanto houver capacidade. Gere uma chave aleatória por operação; não use dados financeiros, pessoais ou credenciais. Apenas o digest SHA-256 é armazenado, nunca retornado pela API. No modo por titular, a mesma chave em contas diferentes pertence a operações independentes. A proteção contra concorrência é para uma única instância deste serviço local; o H2 padrão é em memória e tanto registros quanto chaves desaparecem ao encerrar o processo.
 
 Cada titular (ou o catálogo compartilhado) admite até 10.000 registros fictícios, incluindo desfechos terminais. O operador local pode reduzir o limite com `--payment.demo.max-records-per-owner=N` (1–10.000). Novos registros acima do limite recebem HTTP 507 sem remover entradas; consultas, desfechos e replays de chaves existentes continuam disponíveis (200 para corpo equivalente, 409 para divergente). A contagem e criação são serializadas na mesma instância, e a capacidade de um titular não consome a quota de outro. Não é um orçamento global de memória nem controle de taxa, carga ou duração das requisições; o número de titulares é definido pelo operador. Não há coordenação entre processos.
+
+Consulte `GET /api/pagamentos/resumo/capacidade` com o token autorizado
+de leitura (catálogo compartilhado) ou da própria conta. A resposta contém
+somente `limite`, `registros` e `restantes` (contagens, não valores monetários).
+Todos os estados consomem capacidade, inclusive cancelados; replays não criam
+registros adicionais. A consulta não aceita filtros e recusa parâmetros com
+HTTP 400 para evitar uma contagem parcial. É uma observação pontual, sem
+reservar vaga: o POST verifica a capacidade novamente e pode retornar 507.
+O número de vagas restantes nunca é negativo. Essas contagens ainda podem
+revelar atividade e não devem ser divulgadas sem autorização.
 
 ## Testes
 
