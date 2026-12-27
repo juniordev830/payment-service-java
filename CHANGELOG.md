@@ -2,6 +2,8 @@
 
 ## Não lançado
 
+- Consultas paginadas e resumos rejeitam parâmetros desconhecidos ou não suportados com HTTP 400, antes de consultar o banco; padrões só quando omitidos.
+
 - Consulta agregada da capacidade do catálogo local por titular, sem dados individuais ou valores monetários.
 
 - Resumo agregado de todas as moedas por titular e status opcional, sem combinar moedas distintas.

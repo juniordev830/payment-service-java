@@ -3,6 +3,7 @@ package br.com.joao.pagamentos;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.persistence.EntityManagerFactory;
@@ -78,5 +79,29 @@ class ResumoStatusTests {
         }
         mockMvc.perform(get("/api/pagamentos/resumo/moedas"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void rejeitaFiltrosNaoSuportadosAntesDeConsultarRegistros() throws Exception {
+        repository.saveAndFlush(new Pagamento(new BigDecimal("10.00"), "BRL"));
+        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+        String token = "Bearer ci-read-token-0123456789abcdef0123456789";
+        for (String path : List.of(
+                "/api/pagamentos?statuz=RECUSADO",
+                "/api/pagamentos?Status=RECUSADO",
+                "/api/pagamentos?status%5B0%5D=RECUSADO",
+                "/api/pagamentos/resumo?status=RECUSADO",
+                "/api/pagamentos/resumo?moeda=USD",
+                "/api/pagamentos/resumo/moeda?moeda=BRL&statuz=RECUSADO",
+                "/api/pagamentos/resumo/moedas?moeda=USD",
+                "/api/pagamentos/resumo/moedas?status=PENDENTE&page=1")) {
+            mockMvc.perform(get(path).header("Authorization", token))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(content().string(""));
+        }
+        assertEquals(0L, statistics.getQueryExecutionCount());
+        mockMvc.perform(get("/api/pagamentos/resumo").header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
     }
 }

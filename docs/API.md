@@ -4,12 +4,12 @@ O Spring Boot abre a API local no loopback por padrão. O controlador encaminha 
 
 | Recurso | Comportamento |
 | --- | --- |
-| `GET /api/pagamentos` | Lista registros do titular autenticado (ou do modo compartilhado) por data e sequência interna decrescentes. Aceita status, page (padrão 0) e size (padrão 20, máximo 50). |
+| `GET /api/pagamentos` | Lista registros do titular autenticado (ou do modo compartilhado) por data e sequência interna decrescentes. Aceita moeda, status, page (padrão 0) e size (padrão 20, máximo 50). |
 | `GET /api/pagamentos/{id}` | Retorna um pagamento do titular autenticado. Id ausente ou de outra conta recebe 404. |
 | `POST /api/pagamentos` | Registra valor de pelo menos 0,01, até dez dígitos inteiros e duas casas decimais, com código de moeda de três letras. Retorna 201, o registro criado e `Location` relativo à URL do POST. Opcionalmente, aceita `Idempotency-Key` (veja abaixo). |
 | `PUT /api/pagamentos/{id}/status` | Registra um desfecho APROVADO, RECUSADO ou CANCELADO. PENDENTE recebe 400; transição conflitante recebe 409. |
 | `GET /api/pagamentos/resumo/capacidade` | Retorna limite configurado, contagem de registros e vagas restantes do próprio catálogo. Sem parâmetros. |
-| `GET /api/pagamentos/resumo` | Conta registros por status e no total. |
+| `GET /api/pagamentos/resumo` | Conta registros por status e no total. Sem parâmetros. |
 | `GET /api/pagamentos/resumo/moeda` | Recebe moeda, opcionalmente `status` (enum em maiúsculas), e soma os registros correspondentes. Omitir o status inclui pendentes e todos os demais estados. |
 | `GET /api/pagamentos/status` | Retorna a sinalização simples de disponibilidade. |
 
@@ -18,7 +18,7 @@ curl -H "Authorization: Bearer $PAYMENT_READ_TOKEN" \
   'http://127.0.0.1:8080/api/pagamentos?status=PENDENTE&size=10'
 ```
 
-Na listagem (`page`, `size`, `status`, `moeda`) e no resumo por moeda (`moeda`, `status`), envie no máximo um valor não vazio por filtro e use o nome literal sem `[]`. Parâmetros repetidos, inclusive iguais, vazios ou aliases de array retornam HTTP 400. A omissão de filtros opcionais preserva os padrões documentados; status deve ser um valor exato do enum, sem espaços extras.
+Na listagem (`page`, `size`, `status`, `moeda`), no resumo por moeda (`moeda`, `status`) e no resumo de todas as moedas (`status`), envie exclusivamente os parâmetros documentados para aquela rota. Envie no máximo um valor não vazio por filtro e use seu nome literal, sem colchetes. Nomes desconhecidos, filtros não suportados, parâmetros repetidos, inclusive iguais, vazios ou aliases de array retornam HTTP 400 antes de qualquer consulta. O resumo geral e o de capacidade rejeitam qualquer parâmetro. A omissão de filtros opcionais preserva os padrões documentados; status deve ser um valor exato do enum, sem espaços extras.
 
 Apenas o status de disponibilidade é público. No modo compartilhado, POST e PUT exigem token administrativo; no modo por titular, cada operação exige a credencial da conta, com consultas e gravações limitadas aos respectivos registros. O campo público `id` permanece numérico, mas é um recibo opaco de 52 bits aleatórios no intervalo seguro para JavaScript (2^52 a 2^53−1) no modo por titular. O ID interno não é aceito nem serializado nesse modo. A versão 0.2.0 mantém os IDs originais no modo compartilhado. A representação sempre contém apenas `id`, `valor`, `moeda`, `status`, `criadoEm`. Repetir PUT com o mesmo desfecho é idempotente. POST sem chave cria uma nova entrada a cada chamada válida enquanto houver capacidade. O banco H2 padrão é em memória.
 
