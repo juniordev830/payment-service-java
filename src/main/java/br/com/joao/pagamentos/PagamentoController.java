@@ -58,7 +58,7 @@ public class PagamentoController {
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(name = "status", required = false) String filtroStatus,
             @RequestParam(required = false) String moeda, HttpServletRequest httpRequest) {
-        if (!filtrosUnicos(httpRequest, "page", "size", "status", "moeda") || page < 0 || page > 100_000 || size < 1 || size > 50
+        if (!filtrosValidos(httpRequest, "page", "size", "status", "moeda") || page < 0 || page > 100_000 || size < 1 || size > 50
                 || (moeda != null && !moeda.matches("(?i)[a-z]{3}"))) {
             return ResponseEntity.badRequest().build();
         }
@@ -176,7 +176,9 @@ public class PagamentoController {
     }
 
     @GetMapping("/resumo")
-    public ResponseEntity<Map<String, Object>> resumo(@RequestAttribute(PaymentAccessFilter.OWNER) String titular) {
+    public ResponseEntity<Map<String, Object>> resumo(@RequestAttribute(PaymentAccessFilter.OWNER) String titular,
+            HttpServletRequest request) {
+        if (!filtrosValidos(request)) return ResponseEntity.badRequest().build();
         Map<String, Long> porStatus = new LinkedHashMap<>();
         for (StatusPagamento status : StatusPagamento.values()) {
             porStatus.put(status.name(), 0L);
@@ -200,7 +202,7 @@ public class PagamentoController {
     public ResponseEntity<CapacidadeResponse> capacidade(
             @RequestAttribute(PaymentAccessFilter.OWNER) String titular, HttpServletRequest request) {
         // No filters: a partial count could incorrectly suggest free slots.
-        if (!request.getParameterMap().isEmpty()) return ResponseEntity.badRequest().build();
+        if (!filtrosValidos(request)) return ResponseEntity.badRequest().build();
         long registros = repository.countByTitular(titular);
         return ResponseEntity.ok(new CapacidadeResponse(maxRecordsPerOwner, registros,
                 Math.max(0L, maxRecordsPerOwner - registros)));
@@ -214,7 +216,7 @@ public class PagamentoController {
     public ResponseEntity<ResumoMoedaResponse> resumoPorMoeda(@RequestAttribute(PaymentAccessFilter.OWNER) String titular,
             @RequestParam(required = false) String moeda,
             @RequestParam(name = "status", required = false) String filtroStatus, HttpServletRequest httpRequest) {
-        if (!filtrosUnicos(httpRequest, "moeda", "status") || moeda == null || !moeda.matches("(?i)[a-z]{3}")) {
+        if (!filtrosValidos(httpRequest, "moeda", "status") || moeda == null || !moeda.matches("(?i)[a-z]{3}")) {
             return ResponseEntity.badRequest().build();
         }
         String codigo = moeda.toUpperCase(Locale.ROOT);
@@ -237,7 +239,7 @@ public class PagamentoController {
     public ResponseEntity<List<ResumoMoedaResponse>> resumoTodasMoedas(
             @RequestAttribute(PaymentAccessFilter.OWNER) String titular,
             @RequestParam(name = "status", required = false) String filtroStatus, HttpServletRequest httpRequest) {
-        if (!filtrosUnicos(httpRequest, "status")) {
+        if (!filtrosValidos(httpRequest, "status")) {
             return ResponseEntity.badRequest().build();
         }
         StatusPagamento selecionado;
@@ -252,13 +254,14 @@ public class PagamentoController {
                 g.getMoeda(), g.getQuantidade(), g.getValorTotalRegistrado())).toList());
     }
 
+    // Do not silently ignore mistyped or unsupported filters: they can broaden a query.
     // Defaults apply only when a scalar filter is absent, not when supplied empty.
     // Check servlet values before any query; MVC may coerce arrays to the first item.
-    private static boolean filtrosUnicos(HttpServletRequest request, String... nomes) {
-        for (String nome : nomes) {
-            String[] valores = request.getParameterValues(nome);
-            if (request.getParameterValues(nome + "[]") != null
-                    || (valores != null && (valores.length != 1 || valores[0].isBlank()))) {
+    private static boolean filtrosValidos(HttpServletRequest request, String... nomes) {
+        List<String> permitidos = List.of(nomes);
+        for (var parametro : request.getParameterMap().entrySet()) {
+            String[] valores = parametro.getValue();
+            if (!permitidos.contains(parametro.getKey()) || valores.length != 1 || valores[0].isBlank()) {
                 return false;
             }
         }

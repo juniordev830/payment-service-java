@@ -143,7 +143,11 @@ def smoke_mode(jar, *, launch=None, owner_mode=False):
                 for path in ('?status=', '?page=', '?size=', '?status=PENDENTE&status=APROVADO',
                              '?page=0&%70age=1', '?size=1&size=1', '?status%5B%5D=PENDENTE',
                              '/resumo/moeda?moeda=BRL&status=',
-                             '/resumo/moeda?moeda=BRL&moeda=BRL'):
+                             '/resumo/moeda?moeda=BRL&moeda=BRL',
+                             '?statuz=RECUSADO', '?Status=RECUSADO', '?status%5B0%5D=RECUSADO',
+                             '/resumo?status=RECUSADO', '/resumo?moeda=USD',
+                             '/resumo/moeda?moeda=BRL&statuz=RECUSADO',
+                             '/resumo/moedas?moeda=USD', '/resumo/moedas?status=PENDENTE&page=1'):
                     assert request(path, read)[0] == 400, path
                 assert request('?status=APROVADO&page=0&size=1', read)[0] == 200
                 # Single-record aggregate, sequential loopback calls; not a production load test.
