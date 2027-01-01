@@ -32,3 +32,4 @@ jobs:
           cmp "$RUNNER_TEMP/payment-first.jar" "$jar"
           sha256sum "$jar"
           python3 scripts/distribution.py "$jar" --smoke
+          python3 scripts/verify_local_tls.py "$jar"
