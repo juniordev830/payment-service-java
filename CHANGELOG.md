@@ -2,6 +2,15 @@
 
 ## Não lançado
 
+- Inventário rejeita entradas internas com caminhos ambíguos, metadados de arquivos especiais, criptografia ou diretórios com conteúdo antes da descompressão.
+
+- Resumo opcional do inventário de distribuição em JSON agregado, sem nomes ou hashes, preservando as validações e sem executar o JAR.
+
+- Inventário local limita arquivos JAR e expansão cumulativa de dependências, recusa links simbólicos e arquivos especiais, e calcula SHA-256 sobre os bytes efetivamente inspecionados.
+- Smoke local recusa JAR alterado desde o inventário e executa cópia temporária dos bytes verificados.
+
+- Rejeita notações de paginação ambíguas antes da consulta, incluindo hexadecimal, sinais e espaços.
+
 - Consultas paginadas e resumos rejeitam parâmetros desconhecidos ou não suportados com HTTP 400, antes de consultar o banco; padrões só quando omitidos.
 
 - Consulta agregada da capacidade do catálogo local por titular, sem dados individuais ou valores monetários.

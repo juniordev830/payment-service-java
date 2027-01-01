@@ -8,6 +8,7 @@ import re
 import secrets
 import socket
 import statistics
+import stat
 import subprocess
 import tempfile
 import time
@@ -25,11 +26,72 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+MAX_ARCHIVE_BYTES = 128 * 1024 * 1024
+MAX_EXPANDED_BYTES = 512 * 1024 * 1024
+MAX_ARCHIVE_ENTRIES = 100_000
+
+
+def read_archive_snapshot(path):
+    # Do not open an uncontrolled device or FIFO. O_NONBLOCK and O_NOFOLLOW,
+    # where available, also protect against swaps after the initial check.
+    initial = path.lstat()
+    if not stat.S_ISREG(initial.st_mode):
+        raise ValueError('Archive must be a regular file')
+    flags = os.O_RDONLY | getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_NOFOLLOW', 0)
+    with os.fdopen(os.open(path, flags), 'rb') as stream:
+        opened = os.fstat(stream.fileno())
+        if not stat.S_ISREG(opened.st_mode) or (opened.st_dev, opened.st_ino) != (initial.st_dev, initial.st_ino):
+            raise ValueError('Archive must be an unchanged regular file')
+        if opened.st_size > MAX_ARCHIVE_BYTES:
+            raise ValueError('Archive size limit exceeded')
+        data = stream.read(MAX_ARCHIVE_BYTES + 1)
+        final = os.fstat(stream.fileno())
+        if len(data) > MAX_ARCHIVE_BYTES:
+            raise ValueError('Archive size limit exceeded')
+        if (opened.st_size, opened.st_mtime_ns, opened.st_ctime_ns) != (final.st_size, final.st_mtime_ns, final.st_ctime_ns) or len(data) != opened.st_size:
+            raise ValueError('Archive changed during inspection')
+    return data
+
+
+def validate_archive(archive, remaining=MAX_EXPANDED_BYTES):
+    entries = archive.infolist()
+    if len(entries) > MAX_ARCHIVE_ENTRIES:
+        raise ValueError('Archive entry limit exceeded')
+    for entry in entries:
+        # JAR member names are relative slash-separated paths. Reject ambiguous
+        # or special-file metadata even though this inspector never extracts.
+        name = entry.orig_filename
+        parts = name.removesuffix('/').split('/')
+        mode = stat.S_IFMT(entry.external_attr >> 16) if entry.create_system == 3 else 0
+        expected = stat.S_IFDIR if entry.is_dir() else stat.S_IFREG
+        invalid_path = (not name or any(part in ('', '.', '..') for part in parts)
+                        or '\\' in name or ':' in name
+                        or any(ord(char) < 32 or ord(char) == 127 for char in name))
+        if invalid_path:
+            reason = 'invalid relative member path'
+        elif mode not in (0, expected):
+            reason = f'contradictory or special Unix type ({mode:o}, expected {expected:o})'
+        elif entry.is_dir() and entry.file_size != 0:
+            reason = 'directory carries data'
+        elif entry.flag_bits & 1:
+            reason = 'encrypted member'
+        else:
+            continue
+        # Escaped, bounded diagnostics are local-only; summary-mode stays generic.
+        raise ValueError(f'Unsafe archive entry: {reason}; member={ascii(name[:160])}')
+    expanded = sum(entry.file_size for entry in entries)
+    if expanded > min(remaining, MAX_EXPANDED_BYTES):
+        raise ValueError('Archive expansion limit exceeded')
+    if len({entry.filename for entry in entries}) != len(entries) or archive.testzip():
+        raise ValueError('Duplicate or corrupt archive entry')
+    return expanded
+
+
 def inspect(jar, root_license):
     runtime, missing = [], []
-    with zipfile.ZipFile(jar) as outer:
-        if len(set(outer.namelist())) != len(outer.namelist()) or outer.testzip():
-            raise ValueError('Duplicate or corrupt archive entry')
+    snapshot = read_archive_snapshot(jar)
+    with zipfile.ZipFile(io.BytesIO(snapshot)) as outer:
+        remaining = MAX_EXPANDED_BYTES - validate_archive(outer)
         manifest = outer.read('META-INF/MANIFEST.MF').decode()
         if 'Main-Class: org.springframework.boot.loader.launch.JarLauncher' not in manifest or 'Start-Class: ' not in manifest:
             raise ValueError('Not an executable Spring Boot JAR')
@@ -44,8 +106,7 @@ def inspect(jar, root_license):
                 raise ValueError('Unexpected runtime entry')
             data = outer.read(entry)
             with zipfile.ZipFile(io.BytesIO(data)) as nested:
-                if len(set(nested.namelist())) != len(nested.namelist()) or nested.testzip():
-                    raise ValueError('Duplicate or corrupt nested entry')
+                remaining -= validate_archive(nested, remaining)
                 notices = [{'path': path, 'sha256': digest(nested.read(path))}
                            for path in sorted(nested.namelist())
                            if NOTICE.search(path) and not path.endswith('/')]
@@ -54,8 +115,20 @@ def inspect(jar, root_license):
                 runtime.append({'jar': name, 'sha256': digest(data), 'notices': notices})
     if not runtime:
         raise ValueError('No runtime dependencies')
-    return {'jar': jar.name, 'sha256': digest(jar.read_bytes()), 'runtime': runtime,
+    return {'jar': jar.name, 'sha256': digest(snapshot), 'runtime': runtime,
             'missing_embedded_license': missing}
+
+
+def summarize_inventory(inventory):
+    """Share counts without revealing paths, filenames, or hashes."""
+    runtime = inventory['runtime']
+    missing = len(inventory['missing_embedded_license'])
+    return {
+        'runtime_dependencies': len(runtime),
+        'dependencies_with_embedded_license': len(runtime) - missing,
+        'dependencies_missing_embedded_license': missing,
+        'embedded_notice_files': sum(len(item['notices']) for item in runtime),
+    }
 
 
 def verify_tomcat_version(runtime):
@@ -70,6 +143,18 @@ def verify_snakeyaml_version(runtime):
     actual = {item['jar'] for item in runtime if item['jar'].startswith('snakeyaml-')}
     if actual != {'snakeyaml-2.7.jar'}:
         raise ValueError(f'Expected SnakeYAML 2.7, found {sorted(actual)}')
+
+
+def smoke_verified(jar, expected_sha256):
+    """Launch only the bytes inventoried, from a private temporary directory."""
+    snapshot = read_archive_snapshot(jar)
+    if digest(snapshot) != expected_sha256:
+        raise ValueError('Archive changed since inventory')
+    with tempfile.TemporaryDirectory() as directory:
+        staged = Path(directory) / 'verified.jar'
+        with staged.open('xb') as stream:
+            stream.write(snapshot)
+        smoke(staged)
 
 
 def smoke(jar, *, launch=None):
@@ -247,11 +332,20 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('jar', type=Path)
     parser.add_argument('--license', type=Path, default=Path('LICENSE'))
-    parser.add_argument('--smoke', action='store_true')
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument('--smoke', action='store_true')
+    output.add_argument('--summary-only', action='store_true',
+                        help='Offline inventory counts without names, paths or hashes')
     args = parser.parse_args()
-    inventory = inspect(args.jar, args.license.read_bytes())
-    verify_tomcat_version(inventory['runtime'])
-    verify_snakeyaml_version(inventory['runtime'])
-    print(json.dumps(inventory, indent=2))
+    try:
+        inventory = inspect(args.jar, args.license.read_bytes())
+        verify_tomcat_version(inventory['runtime'])
+        verify_snakeyaml_version(inventory['runtime'])
+    except (OSError, ValueError, KeyError, RuntimeError, zipfile.BadZipFile, NotImplementedError):
+        if args.summary_only:
+            parser.exit(2, 'Inventory validation failed; run detailed inventory locally for diagnostics.\n')
+        raise
+    report = summarize_inventory(inventory) if args.summary_only else inventory
+    print(json.dumps(report, indent=2))
     if args.smoke:
-        smoke(args.jar)
+        smoke_verified(args.jar, inventory['sha256'])

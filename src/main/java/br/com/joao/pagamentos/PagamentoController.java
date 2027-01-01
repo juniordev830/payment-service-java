@@ -264,6 +264,12 @@ public class PagamentoController {
             if (!permitidos.contains(parametro.getKey()) || valores.length != 1 || valores[0].isBlank()) {
                 return false;
             }
+            // Spring accepts hexadecimal notation, signs and some whitespace in
+            // numeric conversion. Require decimal digits in the original parameter.
+            if (("page".equals(parametro.getKey()) || "size".equals(parametro.getKey()))
+                    && !valores[0].matches("[0-9]+")) {
+                return false;
+            }
         }
         return true;
     }

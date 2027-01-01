@@ -21,7 +21,7 @@ flowchart TD
     HTTP("HTTP local<br/>Spring MVC")
     Access("Filtro de acesso e titular<br/>PaymentAccessFilter.java")
     JSON("Validação de JSON<br/>JacksonRequestConfiguration.java")
-    Controller("Validação de filtros, criação idempotente e limite por titular<br/>PagamentoController.java")
+    Controller("Validação de filtros e paginação decimal, criação idempotente e limite por titular<br/>PagamentoController.java")
     Repo("Consultas, capacidade e agregados por titular, bloqueio<br/>PagamentoRepository.java")
     DB("Banco H2, PK interna e recibo opaco<br/>Pagamento.java")
     DTO("Resposta pública<br/>PagamentoResponse.java")
@@ -33,6 +33,11 @@ flowchart TD
     Controller -->|"lê ou registra"| Repo
     Repo -->|"executa JPA"| DB
     Controller -->|"somente campos públicos"| DTO
+    Artifact("JAR de distribuição local")
+    Package("Inventário local: JAR limitado, entradas seguras, hash e cópia verificada<br/>scripts/distribution.py")
+    Artifact -->|"inspeção antes de distribuir"| Package
+    Summary("Resumo de dependências sem identificadores")
+    Package -->|"--summary-only"| Summary
   end
   classDef entry fill:#DCECFB,stroke:#587B9A,color:#172C42
   classDef gate fill:#FBE8D7,stroke:#A07146,color:#462D1A
@@ -40,7 +45,7 @@ flowchart TD
   classDef domain fill:#F7DFE8,stroke:#9B6280,color:#43243A
   class Start,HTTP entry
   class Access,JSON gate
-  class Controller,DTO domain
+  class Controller,DTO,Package,Summary domain
   class Repo,DB persistence
   style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642
   linkStyle default stroke:#51466e,stroke-width:2px
@@ -109,7 +114,7 @@ Por padrão, a aplicação inicia em `http://localhost:8080`.
 | `POST` | `/api/pagamentos` | Registra um pagamento com status inicial `PENDENTE` |
 | `PUT` | `/api/pagamentos/{id}/status` | Registra um desfecho demonstrativo com token de administração ou do próprio titular |
 
-O parâmetro opcional `status` aceita `PENDENTE`, `APROVADO`, `RECUSADO` ou `CANCELADO`, com letras maiúsculas. Um valor desconhecido retorna HTTP `400 Bad Request`. O filtro usa a consulta paginada no banco. Na listagem e nos resumos, envie exclusivamente os parâmetros documentados para cada rota. Filtros escalares devem ser únicos e não vazios; nomes desconhecidos (inclusive grafias incorretas), valores repetidos (mesmo iguais) ou aliases com colchetes recebem HTTP 400 antes da consulta. O resumo geral e o resumo de capacidade não aceitam filtros. Os padrões de paginação e a ausência de restrição de status só se aplicam quando os parâmetros são omitidos.
+O parâmetro opcional `status` aceita `PENDENTE`, `APROVADO`, `RECUSADO` ou `CANCELADO`, com letras maiúsculas. Um valor desconhecido retorna HTTP `400 Bad Request`. O filtro usa a consulta paginada no banco. Na listagem e nos resumos, envie exclusivamente os parâmetros documentados para cada rota. Filtros escalares devem ser únicos e não vazios; nomes desconhecidos (inclusive grafias incorretas), valores repetidos (mesmo iguais) ou aliases com colchetes recebem HTTP 400 antes da consulta. A paginação aceita apenas algarismos ASCII de base decimal, sem sinal, espaços ou notação hexadecimal. O resumo geral e o resumo de capacidade não aceitam filtros. Os padrões de paginação e a ausência de restrição de status só se aplicam quando os parâmetros são omitidos.
 
 ### Exemplo de criação
 
@@ -239,7 +244,7 @@ Como você preservaria os valores monetários ao adicionar uma nova moeda? O [gu
 
 ## Candidato de distribuição local v0.2.0
 
-Confira [construção reproduzível, execução do JAR, inventário de avisos e rollback](docs/DISTRIBUICAO_LOCAL.md) e [histórico](CHANGELOG.md). O pacote continua demonstrativo e não move dinheiro; os direitos dos componentes e a segurança operacional devem ser avaliados antes de distribuição comercial.
+O inventário lê somente arquivos regulares com tamanho limitado, calcula o hash dos mesmos bytes analisados e limita a expansão cumulativa das dependências. Rejeita nomes ambíguos de entradas, links e arquivos especiais internos, criptografia e diretórios com conteúdo antes da leitura CRC; não extrai arquivos. Com `--smoke`, a leitura é reconferida pelo SHA-256 do inventário e a execução usa uma cópia temporária privada, não o caminho de origem. Confira [construção reproduzível, execução do JAR, inventário de avisos e rollback](docs/DISTRIBUICAO_LOCAL.md) e [histórico](CHANGELOG.md). O pacote continua demonstrativo e não move dinheiro; os direitos dos componentes e a segurança operacional devem ser avaliados antes de distribuição comercial.
 
 ### Acesso individual no ambiente local
 
@@ -250,3 +255,18 @@ A conta pode registrar e atualizar somente seus próprios pagamentos fictícios.
 O logger de autorização registra identificador opaco configurado e status HTTP observado quando o handler termina; erros propagados registram somente um desfecho genérico. Não use nomes ou dados pessoais como identificadores de conta. Não são registrados tokens, digests, chaves de idempotência ou corpos por esse logger. Fluxos com credencial inválida não ganham acesso. Para revogar ou rotacionar uma credencial, remova ou substitua seu digest e reinicie o serviço. Nunca atribua um identificador antigo a outra pessoa. O H2 de demonstração é volátil: registros e recibos anteriores deixam de existir ao reiniciar. A versão 0.2.0 não migra bancos persistentes nem converte identificadores antigos de proprietários; não a conecte a esses bancos sem migração explícita.
 
 O acesso continua restrito ao loopback. Nenhum proxy, cofre de segredos ou provedor externo foi homologado.
+
+
+### Resumo compartilhável do inventário local
+
+```sh
+python3 scripts/distribution.py target/microsservico-pagamentos-0.2.0.jar --summary-only
+```
+
+Valida integralmente o JAR e as versões exigidas das dependências, mas emite
+somente as contagens de dependências, dependências com/sem licença incorporada
+e arquivos de avisos encontrados. Não imprime nomes, caminhos ou hashes
+no JSON, não executa o JAR nem modifica a origem. O modo não combina com
+`--smoke`; use o inventário completo localmente para diagnóstico.
+Os números descrevem arquivos encontrados, não conformidade jurídica,
+segurança comprovada ou anonimização.
