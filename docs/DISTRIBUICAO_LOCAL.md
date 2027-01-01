@@ -26,6 +26,39 @@ explicitamente listados: consulte os termos oficiais das versões indicadas
 antes de redistribuir. O inventário não é parecer jurídico nem auditoria de
 vulnerabilidades; nenhuma venda ou distribuição externa foi autorizada.
 
+O inventário aceita apenas arquivos regulares, com limite de 128 MiB de
+entrada, 100.000 entradas por arquivo ZIP/JAR e 512 MiB de expansão
+cumulativa (arquivo externo e dependências internas). Rejeita links
+simbólicos e detecta alterações observáveis de tamanho e metadados durante
+a leitura. Hash e inventário usam os mesmos bytes. Antes de verificar CRC, também
+rejeita entradas internas com caminhos absolutos ou ambíguos (segmentos
+vazios, ponto ou dois-pontos, barras invertidas e controles ASCII),
+criptografia, tipos UNIX especiais (incluindo links e FIFOs), tipos que
+contradizem o nome e diretórios com conteúdo. A regra se aplica ao JAR
+externo e às dependências diretas inventariadas. Diretórios regulares e
+nomes Unicode válidos continuam aceitos. Não extrai entradas, não autentica
+a autoria e não valida arquivos ZIP arbitrários contidos nas dependências. Esses limites reduzem
+o risco de recursos excessivos, não substituem um sandbox. Mantenha o JAR
+e seu diretório sob controle do operador. Com `--smoke`, uma segunda leitura
+limitada deve coincidir com o SHA-256 do inventário; o serviço roda a cópia
+privada temporária, que é removida ao finalizar. Isso não autentica autoria
+nem protege contra outro processo com as mesmas permissões; não execute
+JAR de origem desconhecida.
+
+## Resumo do inventário
+
+`python3 scripts/distribution.py target/microsservico-pagamentos-0.2.0.jar --summary-only`
+emite JSON com `runtime_dependencies`, `dependencies_with_embedded_license`,
+`dependencies_missing_embedded_license` e `embedded_notice_files`. A última
+contagem inclui caminhos de licença e aviso reconhecidos no inventário, não
+licenças únicas. A validação integral (incluindo versões) é preservada. Para
+erros de inspeção previstos, o resumo termina com código 2 e diagnóstico
+genérico; erros de sintaxe da CLI seguem argparse. Não imprime nomes,
+caminhos, hashes ou conteúdo dos avisos no JSON. Não executa nem altera o
+arquivo; é incompatível com `--smoke`. O relatório detalhado permanece o
+padrão. As contagens podem revelar características do artefato; não são
+certificação jurídica, auditoria de segurança nem proteção absoluta.
+
 ## Executar
 
 Defina tokens de leitura e administração distintos, fortes e temporários

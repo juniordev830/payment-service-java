@@ -117,6 +117,16 @@ class PagamentoCriacaoHttpTests {
     }
 
 
+    @Test
+    void paginacaoRejeitaNotacaoAmbiguaAntesDeConsultar() throws Exception {
+        URI root = URI.create("http://127.0.0.1:" + port + "/api/pagamentos");
+        for (String filter : new String[]{"page=0x0", "size=0x1", "size=1%200",
+                "page=%200", "size=%2B1", "page=-0"}) {
+            assertEquals(400, send("GET", URI.create(root + "?" + filter), READ, null).statusCode(), filter);
+        }
+        assertEquals(200, send("GET", URI.create(root + "?page=0&size=01"), READ, null).statusCode());
+    }
+
     private HttpRequest keyedPost(URI root, String token, String body, String... keys) {
         var request = HttpRequest.newBuilder(root).timeout(Duration.ofSeconds(10))
                 .header("Authorization", token).header("Content-Type", "application/json");
