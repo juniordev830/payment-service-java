@@ -73,3 +73,42 @@ Os comandos acima verificam a suíte existente, **não** os bloqueadores listado
 ## Definição de pronto
 
 A implantação externa só deve ser considerada depois que cada linha do quadro de bloqueadores tiver implementação revisada, testes automatizados e evidência operacional. Até lá, manter bind local e dados sintéticos.
+
+## Ensaio local de HTTPS e rotação por titular
+
+Use JDK 17, Python 3.11+ e OpenSSL 3 em um ambiente local. O ensaio usa
+apenas o JAR de demonstração, com uma base H2 em memória a cada execução.
+
+```sh
+bash ./mvnw clean package
+python3 scripts/verify_local_tls.py target/microsservico-pagamentos-0.2.0.jar
+```
+
+O teste cria um certificado temporário para 127.0.0.1, habilita TLS 1.2 e 1.3
+e exige que o cliente valide o certificado e o endereço. Em um diretório
+temporário privado, o Spring lê o arquivo `PAYMENT_OWNER_TOKENS` via
+`configtree`. Só o identificador fictício e o resumo da credencial são
+gravados nesse arquivo. O cliente verifica o status público (200), a
+listagem sem credencial (401) e o acesso do titular (200).
+
+Para testar a rotação, o ensaio troca o arquivo de forma atômica e reinicia
+a aplicação. A credencial substituída precisa retornar 401 e a nova, 200.
+O ensaio também verifica se os logs contêm as credenciais ou seus resumos.
+A aplicação lê a configuração na inicialização. Alterar o arquivo sem
+reiniciar mantém a credencial anterior ativa no processo em execução.
+
+### Evidências ainda necessárias na hospedagem
+
+- Registrar o ambiente, a versão e a data da verificação, sem copiar segredos.
+- Confirmar que somente o proxy autorizado alcança a porta local. Comprovar
+  as regras de rede e a política de encaminhamento de cabeçalhos.
+- Validar o nome DNS e a cadeia do certificado real, a renovação e o bloqueio
+  do tráfego sem TLS antes de enviar qualquer credencial.
+- Em ambiente de teste, usar a identidade do serviço para montar uma versão
+  do segredo com permissão de leitura mínima. Substituir a versão, reiniciar
+  todas as réplicas, confirmar 401 para a antiga e 200 para a nova em cada uma
+  e revogar a versão anterior. Se a troca falhar, manter a rota bloqueada e
+  emitir uma nova credencial de recuperação.
+
+O ensaio local não comprova a configuração de um provedor de hospedagem.
+A publicação externa continua bloqueada pelos critérios deste documento.
