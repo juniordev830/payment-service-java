@@ -64,13 +64,21 @@ def validate_archive(archive, remaining=MAX_EXPANDED_BYTES):
         parts = name.removesuffix('/').split('/')
         mode = stat.S_IFMT(entry.external_attr >> 16) if entry.create_system == 3 else 0
         expected = stat.S_IFDIR if entry.is_dir() else stat.S_IFREG
-        if (not name or any(part in ('', '.', '..') for part in parts)
-                or '\\' in name or ':' in name
-                or any(ord(char) < 32 or ord(char) == 127 for char in name)
-                or mode not in (0, expected)
-                or (entry.is_dir() and entry.file_size != 0)
-                or entry.flag_bits & 1):
-            raise ValueError('Unsafe archive entry')
+        invalid_path = (not name or any(part in ('', '.', '..') for part in parts)
+                        or '\\' in name or ':' in name
+                        or any(ord(char) < 32 or ord(char) == 127 for char in name))
+        if invalid_path:
+            reason = 'invalid relative member path'
+        elif mode not in (0, expected):
+            reason = f'contradictory or special Unix type ({mode:o}, expected {expected:o})'
+        elif entry.is_dir() and entry.file_size != 0:
+            reason = 'directory carries data'
+        elif entry.flag_bits & 1:
+            reason = 'encrypted member'
+        else:
+            continue
+        # Escaped, bounded diagnostics are local-only; summary-mode stays generic.
+        raise ValueError(f'Unsafe archive entry: {reason}; member={ascii(name[:160])}')
     expanded = sum(entry.file_size for entry in entries)
     if expanded > min(remaining, MAX_EXPANDED_BYTES):
         raise ValueError('Archive expansion limit exceeded')
